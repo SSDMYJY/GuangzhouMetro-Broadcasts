@@ -1,17 +1,19 @@
-<script>
-export default {
-  onLaunch: function () {
-    console.log('App Launch')
-  },
-  onShow: function () {
-    console.log('App Show')
-  },
-  onHide: function () {
-    console.log('App Hide')
-  },
-}
-</script>
+<template>
+  <div class="app-shell">
+    <AppHeader />
+    <main class="app-main">
+      <PageHeader v-if="showPageHeader" />
+      <router-view />
+    </main>
+  </div>
+</template>
 
-<style>
-/*每个页面公共css */
-</style>
+<script setup>
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import AppHeader from '@/components/AppHeader.vue';
+import PageHeader from '@/components/PageHeader.vue';
+
+const route = useRoute();
+const showPageHeader = computed(() => route.path !== '/' && route.meta.showPageHeader !== false);
+</script>

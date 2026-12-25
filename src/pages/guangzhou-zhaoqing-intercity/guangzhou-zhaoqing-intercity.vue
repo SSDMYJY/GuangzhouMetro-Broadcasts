@@ -1,122 +1,71 @@
 <template>
-	<view>
-		<view>
-			<text class="train_type" id="local">站站停</text>
-			<navigator delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——番禺</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Panyu Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-			<navigator delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——佛山西</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Foshanxi Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-			<navigator url="/pages/guangzhou-zhaoqing-intercity/xiaojinkou-zhaoqing" delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——肇庆</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Zhaoqing Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-		</view>
-		<view>
-			<text class="train_type" id="express">快车</text>
-			<navigator delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——番禺</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Panyu Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-			<navigator delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——佛山西</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Foshanxi Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-			<navigator url="/pages/guangzhou-zhaoqing-intercity/express/xiaojinkou-zhaoqing" delta="1">
-				<view class="line">
-					<view class="cn">
-						<text>小金口——肇庆</text>
-					</view>
-					<view class="en">
-						<text>Xiaojinkou Railway Station towards Zhaoqing Railway Station</text>
-					</view>
-				</view>
-			</navigator>
-		</view>
-	</view>
+  <div class="intercity-page">
+    <h2 class="direction-section-title train-type-local">站站停</h2>
+    <div class="direction-list">
+      <DirectionCard
+        v-for="(item, index) in localDirections"
+        :key="`local-${index}`"
+        :to="item.to"
+        :title-cn="item.titleCn"
+        :title-en="item.titleEn"
+        color="#2A5AA6"
+        :disabled="item.disabled"
+      />
+    </div>
+
+    <h2 class="direction-section-title train-type-express">快车</h2>
+    <div class="direction-list">
+      <DirectionCard
+        v-for="(item, index) in expressDirections"
+        :key="`express-${index}`"
+        :to="item.to"
+        :title-cn="item.titleCn"
+        :title-en="item.titleEn"
+        color="#2A5AA6"
+        :disabled="item.disabled"
+      />
+    </div>
+  </div>
 </template>
 
-<script>
-	export default {
-		data() {
-			return {
+<script setup>
+import DirectionCard from '@/components/DirectionCard.vue';
 
-			};
-		}
-	}
+const toPanyu = {
+  titleCn: '小金口——番禺',
+  titleEn: 'Xiaojinkou Railway Station towards Panyu Railway Station',
+  disabled: true,
+};
+const toFoshanxi = {
+  titleCn: '小金口——佛山西',
+  titleEn: 'Xiaojinkou Railway Station towards Foshanxi Railway Station',
+  disabled: true,
+};
+const toZhaoqing = (to) => ({
+  titleCn: '小金口——肇庆',
+  titleEn: 'Xiaojinkou Railway Station towards Zhaoqing Railway Station',
+  to,
+});
+
+const localDirections = [
+  toPanyu,
+  toFoshanxi,
+  toZhaoqing('/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing'),
+];
+
+const expressDirections = [
+  toPanyu,
+  toFoshanxi,
+  toZhaoqing('/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express'),
+];
 </script>
+
 <style lang="scss" scoped>
-	navigator {
-		width: initial;
-	}
-.train_type{
-	display: block;
-	text-align: center;
-	margin: auto;
-	font-size: 2rem;
+.train-type-local {
+  color: #c62828;
 }
-	#local {
-		color:red;
-	}
-	#express{
-		color: green;
-	}
 
-	.line {
-		margin: 50rpx auto;
-		padding: 10rpx;
-		width: max-content;
-		color: #fff;
-		background-color: #2a5aa6;
-		border-radius: 20rpx;
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		align-items: center;
-		text-align: center;
-
-		.cn {
-			font-family: '黑体';
-			font-size: 2rem;
-		}
-
-		.en {
-			font-family: 'Arial';
-			font-size: 1.2rem;
-		}
-	}
+.train-type-express {
+  color: #2e7d32;
+}
 </style>
