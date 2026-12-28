@@ -21,14 +21,14 @@
   },
   "dependencies": {
     "hono": "^5.0.6",
-    "vue": "^3.5.44",
+    "vue": "^3.5.48",
     "vue-router": "^4.6.5"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "@vitejs/plugin-vue": "6.1.2",
     "miniflare": "^5.20261217.1",
-    "sass": "^1.107.0",
+    "sass": "^1.109.0",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vite-plus": "1.12.0",
     "wrangler": "^4.177.0"
