@@ -549,6 +549,11 @@ const saveLine = async () => {
     gap: 10px;
   }
 
+  /* 手机端列表卡片里不显示大号线路色块，名称与 ID 已足够辨认，节省纵向空间 */
+  .line-card-preview {
+    display: none;
+  }
+
   .line-cell > div:last-child {
     flex: 1 1 140px;
     min-width: 0;
