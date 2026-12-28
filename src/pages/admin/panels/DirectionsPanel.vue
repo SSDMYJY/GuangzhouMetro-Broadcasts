@@ -49,7 +49,7 @@
         </thead>
         <tbody>
           <tr v-for="(dir, index) in lineDirections" :key="dir.id">
-            <td>
+            <td data-label="排序">
               <div class="adm-actions">
                 <button
                   type="button"
@@ -71,13 +71,13 @@
                 </button>
               </div>
             </td>
-            <td>
+            <td data-label="方向标题">
               <strong>{{ dir.titleCn }}</strong>
               <div class="adm-muted">{{ dir.titleEn || '—' }}</div>
               <div v-if="dir.customPath" class="adm-muted">别名：{{ dir.customPath }}</div>
             </td>
-            <td>{{ dir.section || '默认' }}</td>
-            <td>
+            <td data-label="分组">{{ dir.section || '默认' }}</td>
+            <td data-label="音频样式">
               <span
                 class="adm-badge"
                 :class="dir.styleType === 'intercity' ? 'adm-badge--blue' : ''"
@@ -85,8 +85,8 @@
                 {{ dir.styleType === 'intercity' ? '报站 / 到站双音频' : '单音频播放' }}
               </span>
             </td>
-            <td>{{ dir.stationCount || 0 }}</td>
-            <td>
+            <td data-label="车站条目">{{ dir.stationCount || 0 }}</td>
+            <td data-label="启用">
               <label class="adm-switch">
                 <input
                   type="checkbox"
@@ -97,7 +97,7 @@
                 {{ dir.enabled ? '是' : '否' }}
               </label>
             </td>
-            <td style="text-align: right">
+            <td data-label="操作" style="text-align: right">
               <div class="adm-actions" style="justify-content: flex-end">
                 <button
                   type="button"

@@ -116,7 +116,7 @@
             </tr>
             <template v-else>
               <tr v-for="(row, index) in items" :key="row._key">
-                <td>
+                <td data-label="顺序">
                   <div style="display: flex; align-items: center; gap: 4px">
                     <span class="adm-muted" style="min-width: 20px">{{ index + 1 }}</span>
                     <button
@@ -148,7 +148,7 @@
                     </button>
                   </div>
                 </td>
-                <td>
+                <td data-label="中文站名">
                   <input
                     v-model="row.title"
                     class="adm-input"
@@ -156,7 +156,7 @@
                     @input="dirty = true"
                   />
                 </td>
-                <td>
+                <td data-label="英文站名">
                   <input
                     v-model="row.subtitle"
                     class="adm-input"
@@ -164,7 +164,7 @@
                     @input="dirty = true"
                   />
                 </td>
-                <td>
+                <td data-label="关联站点（换乘）">
                   <select
                     class="adm-select site-bind-select"
                     :value="rowSiteSelectValue(row)"
@@ -185,7 +185,7 @@
                     保存时按站名自动归并
                   </div>
                 </td>
-                <td>
+                <td data-label="过滤关键词 destination">
                   <input
                     v-model="row.destinationText"
                     class="adm-input"
@@ -193,7 +193,7 @@
                     @input="dirty = true"
                   />
                 </td>
-                <td>
+                <td data-label="音频链接（URL）">
                   <div v-if="isIntercityStyle" class="audio-inputs">
                     <div class="audio-input-row">
                       <span class="audio-label">报站</span>
@@ -231,7 +231,7 @@
                     >
                   </div>
                 </td>
-                <td>
+                <td data-label="试听 / 删除">
                   <div class="adm-actions">
                     <button
                       type="button"
@@ -1001,5 +1001,45 @@ onUnmounted(() => {
   gap: 10px;
   font-size: 0.88rem;
   color: #334155;
+}
+
+@media (max-width: 900px) {
+  /* 手机上表格变成卡片流，取消内部滚动，跟页面一起滚 */
+  .stations-table-wrap {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .stations-table th {
+    position: static;
+  }
+
+  .audio-label {
+    width: 32px;
+  }
+
+  .site-bind-select {
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .save-bar {
+    bottom: 0;
+    gap: 10px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .save-bar__info {
+    font-size: 0.84rem;
+  }
+
+  .save-bar .adm-actions {
+    width: 100%;
+  }
+
+  .save-bar .adm-actions .adm-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
 }
 </style>

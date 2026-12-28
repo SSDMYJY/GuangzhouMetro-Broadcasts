@@ -76,11 +76,11 @@
           </tr>
           <template v-else>
             <tr v-for="site in filteredSites" :key="site.id">
-              <td>
+              <td data-label="中文标准站名">
                 <strong>{{ site.nameZh }}</strong>
               </td>
-              <td class="adm-muted">{{ site.nameEn || '—' }}</td>
-              <td>
+              <td data-label="英文站名" class="adm-muted">{{ site.nameEn || '—' }}</td>
+              <td data-label="途经线路">
                 <div v-if="site.lines && site.lines.length" class="line-pills">
                   <span
                     v-for="line in site.lines"
@@ -93,10 +93,10 @@
                 </div>
                 <span v-else class="adm-muted">—</span>
               </td>
-              <td>
+              <td data-label="报站条目">
                 <span class="adm-badge adm-badge--blue">{{ site.itemCount || 0 }} 条</span>
               </td>
-              <td style="text-align: right">
+              <td data-label="操作" style="text-align: right">
                 <div class="adm-actions" style="justify-content: flex-end">
                   <button type="button" class="adm-btn adm-btn--sm" @click="openRelations(site)">
                     关联音频
@@ -221,18 +221,18 @@
                 </tr>
                 <template v-else>
                   <tr v-for="row in relationItems" :key="row.id">
-                    <td>{{ row.lineName }}</td>
-                    <td>
+                    <td data-label="线路">{{ row.lineName }}</td>
+                    <td data-label="方向">
                       {{ row.directionTitle }}
                       <span v-if="row.directionSection" class="adm-muted">
                         （{{ row.directionSection }}）
                       </span>
                     </td>
-                    <td>
+                    <td data-label="报站显示名">
                       <div>{{ row.title }}</div>
                       <div v-if="row.subtitle" class="adm-muted">{{ row.subtitle }}</div>
                     </td>
-                    <td>
+                    <td data-label="绑定到站点">
                       <select
                         class="adm-select"
                         :value="row.siteId || '__none__'"
@@ -246,7 +246,7 @@
                         </option>
                       </select>
                     </td>
-                    <td>
+                    <td data-label="操作">
                       <button
                         type="button"
                         class="adm-btn adm-btn--sm"
@@ -569,5 +569,21 @@ onMounted(loadSites);
   font-size: 0.78rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .sites-modal--wide {
+    max-width: none;
+  }
+
+  /* 手机上卡片式展示，取消表格内部滚动与吸顶表头 */
+  .sites-table-wrap {
+    max-height: none;
+    overflow: visible;
+
+    th {
+      position: static;
+    }
+  }
 }
 </style>

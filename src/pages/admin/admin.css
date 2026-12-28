@@ -362,3 +362,159 @@
     padding: 16px;
   }
 }
+
+/* ---------- 移动端：编辑优先的响应式规则 ---------- */
+@media (max-width: 900px) {
+  /* 表单控件：16px 字号避免 iOS 聚焦时自动放大，点击高度不小于 42px */
+  .adm-input,
+  .adm-select,
+  .adm-textarea {
+    min-height: 42px;
+    font-size: 16px;
+  }
+  .adm-textarea {
+    font-size: 15px;
+  }
+  .adm-btn {
+    min-height: 40px;
+  }
+  .adm-btn--sm {
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 0.84rem;
+  }
+  .adm-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .adm-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+  .adm-toolbar {
+    margin-bottom: 12px;
+  }
+  .adm-toolbar__group {
+    width: 100%;
+  }
+  .adm-filters {
+    width: 100%;
+    gap: 8px;
+  }
+  /* 筛选控件铺满一行，覆盖模板里的内联 min-width */
+  .adm-filters .adm-input,
+  .adm-filters .adm-select {
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .adm-table td .adm-input,
+  .adm-table td .adm-select {
+    min-height: 42px;
+  }
+
+  .adm-modal__body {
+    flex: 1;
+    padding: 16px;
+    min-height: 0;
+  }
+  .adm-modal__footer {
+    gap: 8px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .adm-modal__footer .adm-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  /* 表格转卡片：每条记录一张卡，字段名用 data-label 显示 */
+  .adm-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  .adm-table {
+    display: block;
+    font-size: 0.9rem;
+  }
+  .adm-table thead {
+    display: none;
+  }
+  .adm-table tbody {
+    display: block;
+  }
+  .adm-table tbody > tr {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    background: #fff;
+    border: 1px solid var(--adm-border);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  }
+  .adm-table tbody > tr:last-child {
+    margin-bottom: 0;
+  }
+  /* 排序控件与操作区挪到卡片末尾，卡片开头直接看到名称 */
+  .adm-table td[data-label='顺序'],
+  .adm-table td[data-label='排序'] {
+    order: 1;
+  }
+  .adm-table td[data-label='操作'] {
+    order: 2;
+  }
+  .adm-table td {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 6px 0;
+    border: 0;
+    text-align: left !important;
+  }
+  .adm-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--adm-muted);
+  }
+  .adm-table td[data-label] + td[data-label] {
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px dashed #eef2f7;
+  }
+  .adm-table td .adm-actions {
+    justify-content: flex-start !important;
+  }
+  .adm-table td .adm-actions .adm-btn {
+    flex: 1 1 auto;
+  }
+  .adm-table td code {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+  }
+}
+
+/* ---------- 手机：弹窗接近全屏 ---------- */
+@media (max-width: 760px) {
+  .adm-modal-mask {
+    padding: 0;
+  }
+  .adm-modal {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .adm-modal__header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 12px 16px;
+    background: #fff;
+  }
+}

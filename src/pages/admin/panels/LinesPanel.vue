@@ -35,7 +35,7 @@
         </thead>
         <tbody>
           <tr v-for="(line, index) in filteredLines" :key="line.id">
-            <td>
+            <td data-label="排序">
               <div class="sort-actions">
                 <button
                   type="button"
@@ -57,7 +57,7 @@
                 </button>
               </div>
             </td>
-            <td>
+            <td data-label="线路">
               <div class="line-cell">
                 <div class="line-card-preview" @click.prevent>
                   <HomeLineCard :line="line" />
@@ -68,7 +68,7 @@
                 </div>
               </div>
             </td>
-            <td>
+            <td data-label="类型 / 状态">
               <span class="adm-badge">{{ line.category === 'intercity' ? '城际' : '地铁' }}</span>
               <span
                 class="adm-badge"
@@ -78,12 +78,12 @@
                 {{ line.status === 'live' ? '已上线' : '整理中' }}
               </span>
             </td>
-            <td>
+            <td data-label="前台路径">
               <code v-if="line.path">{{ line.path }}</code>
               <span v-else class="adm-muted">无（置灰卡片）</span>
             </td>
-            <td>{{ line.directionCount || 0 }}</td>
-            <td>
+            <td data-label="方向数">{{ line.directionCount || 0 }}</td>
+            <td data-label="启用">
               <label class="adm-switch">
                 <input
                   type="checkbox"
@@ -94,7 +94,7 @@
                 {{ line.enabled ? '是' : '否' }}
               </label>
             </td>
-            <td style="text-align: right">
+            <td data-label="操作" style="text-align: right">
               <div class="adm-actions" style="justify-content: flex-end">
                 <router-link
                   v-if="line.to"
@@ -539,5 +539,20 @@ const saveLine = async () => {
   border-radius: 10px;
   background: #f8fafc;
   cursor: default;
+}
+
+@media (max-width: 900px) {
+  /* 卡片式布局下不再需要列宽下限，标题允许换行，避免横向溢出 */
+  .line-cell {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .line-cell > div:last-child {
+    flex: 1 1 140px;
+    min-width: 0;
+    word-break: break-word;
+  }
 }
 </style>

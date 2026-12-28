@@ -286,22 +286,66 @@ onMounted(() => {
 }
 
 @media (max-width: 900px) {
-  .admin-body {
-    flex-direction: column;
-    padding: 16px;
-    gap: 16px;
+  .admin-topbar {
+    padding: 10px 14px;
+    gap: 10px;
   }
 
-  .admin-sidebar {
+  .admin-topbar__brand {
+    font-size: 0.98rem;
+  }
+
+  .admin-topbar__section {
+    font-size: 0.86rem;
+  }
+
+  .admin-topbar__actions {
     width: 100%;
+    gap: 6px;
+  }
+
+  .admin-body {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 12px calc(20px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  /* 侧栏在手机上变成一排可横向滑动的胶囊，隐藏滚动条 */
+  .admin-sidebar {
+    width: auto;
     position: static;
     flex-direction: row;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 12px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-sidebar::-webkit-scrollbar {
+    display: none;
   }
 
   .admin-nav-item {
     width: auto;
+    min-height: 40px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    font-size: 0.87rem;
     white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .admin-nav-item--active {
+    background: #eff6ff;
+    box-shadow: inset 0 0 0 1px #bfdbfe;
+  }
+
+  .admin-content:deep(.adm-alert) {
+    margin-bottom: 10px;
   }
 }
 </style>
