@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_PASSWORD?: string;
+  AUDIO_SIGNING_SECRET?: string;
   SITE_URL?: string;
   ALLOWED_ORIGINS?: string;
 }

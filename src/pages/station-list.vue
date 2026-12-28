@@ -28,7 +28,6 @@ import StationCard from '@/components/StationCard.vue';
 import StationLineMap from '@/components/StationLineMap.vue';
 import { useAudioPlayer } from '@/composables/useAudioPlayer';
 import { useStationResource } from '@/composables/useStationResource';
-import { RESOURCE_BASE_URL, joinUrl } from '@/utils/env-config';
 import { resolveStationParams } from '@/utils/station-params';
 import { INITIAL_DIRECTIONS } from '@/data/initial-directions';
 
@@ -41,8 +40,7 @@ const DEFAULT_PARAMS = Object.freeze({
 
 const route = useRoute();
 const pageParams = computed(() => resolveStationParams(route.query, DEFAULT_PARAMS));
-const { stationRes, loading, errorMessage, loadStations, loadDirectionStations } =
-  useStationResource();
+const { stationRes, loading, errorMessage, loadDirectionStations } = useStationResource();
 const { errorMessage: playerError, play, stop } = useAudioPlayer();
 
 const formatZhTitle = (title = '') => (title.endsWith('站') ? title : `${title} 站`);
@@ -66,13 +64,6 @@ watch(
     );
     if (legacyDirection) {
       await loadDirectionStations(legacyDirection.id, keywords.length ? keywords : null);
-      return;
-    }
-    if (RESOURCE_BASE_URL) {
-      await loadStations(joinUrl(RESOURCE_BASE_URL, `${params.line}-${params.towards}.json`), [
-        params.key1,
-        params.key2,
-      ]);
     }
   },
   { immediate: true },

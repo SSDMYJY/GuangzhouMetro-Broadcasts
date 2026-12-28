@@ -1,2 +1,4 @@
 # 复制为 .dev.vars 后修改，供本地 wrangler dev 使用（.dev.vars 已被 git 忽略）
 ADMIN_PASSWORD=change-me-local
+# 可选：音频播放票据的独立加密密钥；留空时回退使用 ADMIN_PASSWORD
+AUDIO_SIGNING_SECRET=

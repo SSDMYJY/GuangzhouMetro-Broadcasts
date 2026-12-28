@@ -11,6 +11,12 @@ import {
   verifySessionToken,
 } from './auth';
 import {
+  createAudioPlaybackPath,
+  fetchUpstreamAudio,
+  isAudioStreamRateLimited,
+  verifyAudioTicket,
+} from './audio';
+import {
   bumpCatalogVersion,
   getAdminCatalog,
   getDirectionById,
@@ -24,6 +30,7 @@ import type { DirectionRow, Env, LineRow, StationRow } from './types';
 import {
   ValidationError,
   isValidId,
+  parseDestinations,
   validateDirectionInput,
   validateLineInput,
   validateStationBatch,
@@ -101,6 +108,34 @@ const fetchStationsPayload = async (db: D1Database, direction: DirectionRow) => 
   return (result.results || []).map((row) => serializeStationItem(row, direction.style_type));
 };
 
+const fetchProtectedStationsPayload = async (env: Env, direction: DirectionRow) => {
+  const result = await env.DB.prepare(
+    'SELECT * FROM station_items WHERE direction_id = ? ORDER BY sort_order ASC, created_at ASC',
+  )
+    .bind(direction.id)
+    .all<StationRow>();
+
+  const isIntercity = direction.style_type === 'intercity';
+  return Promise.all(
+    (result.results || []).map(async (row) => {
+      const approach = row.audio_url ? await createAudioPlaybackPath(env, row.id, 'approach') : '';
+      const hasArrivedSource = Boolean(row.arrived_audio_url || row.audio_url);
+      const arrived =
+        isIntercity && hasArrivedSource
+          ? await createAudioPlaybackPath(env, row.id, 'arrived')
+          : '';
+
+      return {
+        id: row.id,
+        title: row.title,
+        subtitle: row.subtitle || '',
+        destination: parseDestinations(row.destination),
+        src: isIntercity ? { approach, arrived: arrived || approach } : approach,
+      };
+    }),
+  );
+};
+
 export const createApiApp = () => {
   const app = new Hono<AppEnv>();
 
@@ -156,7 +191,7 @@ export const createApiApp = () => {
       .first<DirectionRow>();
     if (!direction) return c.json({ error: '方向不存在或未启用' }, 404);
 
-    let stationRes = await fetchStationsPayload(c.env.DB, direction);
+    let stationRes = await fetchProtectedStationsPayload(c.env, direction);
     const keywords = [c.req.query('key1'), c.req.query('key2')]
       .filter((item): item is string => Boolean(item && item.trim()))
       .map((item) => item.trim());
@@ -166,8 +201,87 @@ export const createApiApp = () => {
       );
     }
 
-    c.header('Cache-Control', 'public, max-age=15, s-maxage=30');
+    // 响应内包含按时间加密的播放票据，不进入共享 CDN 缓存
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
     return c.json({ direction: mapDirection(direction), stationRes });
+  });
+
+  // 凭 AES-GCM 加密票据代理音频流：源 URL 仅保存在 D1，绝不下发给浏览器
+  app.on(['GET', 'HEAD'], '/api/public/audio/:token', async (c) => {
+    if (isAudioStreamRateLimited(getClientIp(c))) {
+      return c.json({ error: '请求过于频繁，请稍后再试' }, 429);
+    }
+
+    const ticket = await verifyAudioTicket(c.env, c.req.param('token'));
+    if (!ticket) {
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: '播放凭证无效或已过期，请刷新页面后重试' }, 403);
+    }
+
+    const row = await c.env.DB.prepare(
+      `SELECT s.id, s.audio_url, s.arrived_audio_url
+       FROM station_items s
+       INNER JOIN directions d ON d.id = s.direction_id
+       WHERE s.id = ? AND d.enabled = 1`,
+    )
+      .bind(ticket.itemId)
+      .first<{ id: string; audio_url: string; arrived_audio_url: string }>();
+    const sourceUrl =
+      ticket.kind === 'arrived' ? row?.arrived_audio_url || row?.audio_url : row?.audio_url;
+    if (!row || !sourceUrl) {
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: '音频不存在或未启用' }, 404);
+    }
+
+    let upstream: Response;
+    try {
+      upstream = await fetchUpstreamAudio(sourceUrl, c.req.raw);
+    } catch (error) {
+      console.warn('Audio upstream fetch failed:', error instanceof Error ? error.message : error);
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: '音频源暂时不可用' }, 502);
+    }
+
+    const upstreamType = upstream.headers.get('content-type') || '';
+    if (
+      upstream.ok &&
+      upstream.status !== 204 &&
+      (upstreamType.includes('text/html') || upstreamType.includes('application/json'))
+    ) {
+      await upstream.body?.cancel().catch(() => {});
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: '音频源返回的内容不是音频' }, 502);
+    }
+
+    if (![200, 206, 304, 416].includes(upstream.status)) {
+      await upstream.body?.cancel().catch(() => {});
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: '音频源返回异常状态' }, 502);
+    }
+
+    const headers = new Headers();
+    for (const name of [
+      'content-type',
+      'content-length',
+      'content-range',
+      'accept-ranges',
+      'etag',
+      'last-modified',
+    ]) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    if (!headers.has('content-type')) headers.set('Content-Type', 'audio/mpeg');
+    const remainingSeconds = Math.max(0, Math.min(60, ticket.exp - Math.floor(Date.now() / 1000)));
+    headers.set('Cache-Control', `private, max-age=${remainingSeconds}`);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers,
+    });
   });
 
   // ---------- 认证 ----------

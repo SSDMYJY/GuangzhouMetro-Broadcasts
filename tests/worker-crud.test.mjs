@@ -161,13 +161,15 @@ describe('Worker CRUD, public endpoints, backup and static asset routing', () =>
     expect(publicStations.status).toBe(200);
     const publicBody = await publicStations.json();
     expect(publicBody.stationRes).toHaveLength(1);
-    expect(publicBody.stationRes[0]).toEqual({
+    expect(publicBody.stationRes[0]).toMatchObject({
       id: savedItems[0].id,
       title: '车站甲',
       subtitle: 'Station A',
       destination: ['ToYi', 'JiaStart'],
-      src: 'https://cdn.example.com/a-new.mp3',
     });
+    expect(publicBody.stationRes[0].src).toMatch(/^\/api\/public\/audio\//);
+    expect(JSON.stringify(publicBody)).not.toContain('cdn.example.com');
+    expect(publicStations.headers.get('cache-control')).toContain('no-store');
 
     const publicCatalog = await callWorker(testEnv, '/api/public/catalog');
     const pubBody = await publicCatalog.json();
@@ -198,10 +200,9 @@ describe('Worker CRUD, public endpoints, backup and static asset routing', () =>
     const icPublic = await (
       await callWorker(testEnv, `/api/public/directions/${icDir.id}/stations`)
     ).json();
-    expect(icPublic.stationRes[0].src).toEqual({
-      approach: 'https://cdn.example.com/app.mp3',
-      arrived: 'https://cdn.example.com/arr.mp3',
-    });
+    expect(icPublic.stationRes[0].src.approach).toMatch(/^\/api\/public\/audio\//);
+    expect(icPublic.stationRes[0].src.arrived).toMatch(/^\/api\/public\/audio\//);
+    expect(JSON.stringify(icPublic)).not.toContain('cdn.example.com');
 
     // 级联删除：删除线路时方向与车站一并清除
     const delRes = await callWorker(testEnv, `/api/admin/lines/${line.id}`, {
