@@ -4,7 +4,7 @@ export const SITE_DESCRIPTION =
 export const HOME_TITLE = '广州/佛山地铁报站模拟器 - 广佛地铁线路报站音在线试听';
 export const HOME_DESCRIPTION =
   '广州/佛山地铁报站模拟器，在线试听广州地铁 1、2、3、5、10、12、22 号线及广肇城际的普通话、粤语、英语站名报站音频，支持按线路、方向逐站播放。';
-export const FALLBACK_SITE_URL = 'https://yellow-smoke-0fff14810.azurestaticapps.net';
+export const FALLBACK_SITE_URL = 'https://broadcaster.waterspo.top';
 
 export const SECTION_LABELS = Object.freeze({
   metro: '地铁线路',

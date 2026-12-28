@@ -48,7 +48,7 @@ describe('homepage layout', () => {
     expect(html).toContain('id="lines"');
     expect(html).toContain('id="contribute"');
     expect(html).toContain('/static/images/Guangzhou_Metro_logo.svg');
-    expect(html).toContain('href="/metro/3/b4"');
+    expect(html).toContain('href="/metro/3"');
     expect(html).toContain('href="/intercity/guangzhou-zhaoqing"');
     expect(html).toMatch(/已上线 <strong[^>]*>8<\/strong> 条/);
     expect(html.match(/class="line-tile(?:\s|")/g) ?? []).toHaveLength(24);

@@ -42,7 +42,9 @@
       </nav>
 
       <div class="page-header__heading">
+        <HomeLineCard v-if="matchedLine" :line="matchedLine" class="page-header__home-card" />
         <span
+          v-else
           class="page-header__emblem"
           :class="{ 'page-header__emblem--icon': !emblem }"
           :style="emblem ? { backgroundColor: accent, color: accentText } : undefined"
@@ -76,16 +78,45 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { SECTION_LABELS } from '@/router/route-manifest';
+import { useCatalog } from '@/composables/useCatalog';
+import HomeLineCard from '@/pages/index/components/HomeLineCard.vue';
 
 const route = useRoute();
+const { findLineByRoutePath } = useCatalog();
 
-const title = computed(() => route.meta.title || '');
-const subtitle = computed(() => route.meta.subtitle || '');
-const emblem = computed(() => route.meta.emblem || '');
-const unit = computed(() => route.meta.unit || '');
-const accent = computed(() => route.meta.accent || '#2563EB');
-const accentText = computed(() => route.meta.accentText || '#FFFFFF');
+const matchedLine = computed(() => {
+  if (!route.path.startsWith('/metro/') && !route.path.startsWith('/intercity/')) return null;
+  return findLineByRoutePath(route.path);
+});
+
+const title = computed(() => matchedLine.value?.nameZh || route.meta.title || '');
+const subtitle = computed(() => matchedLine.value?.nameEn || route.meta.subtitle || '');
+const emblem = computed(
+  () => matchedLine.value?.emblem || matchedLine.value?.num || route.meta.emblem || '',
+);
+const unit = computed(() => matchedLine.value?.unit || route.meta.unit || '');
+const accent = computed(() => matchedLine.value?.color || route.meta.accent || '#2563EB');
+const accentText = computed(
+  () => matchedLine.value?.textColor || route.meta.accentText || '#FFFFFF',
+);
 const sectionLabel = computed(
   () => SECTION_LABELS[route.meta.section] || route.meta.section || '页面',
 );
 </script>
+
+<style lang="scss" scoped>
+.page-header__home-card {
+  flex-shrink: 0;
+}
+
+@media screen and (max-width: 640px) {
+  .page-header__heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .page-header__home-card {
+    max-width: 100%;
+  }
+}
+</style>

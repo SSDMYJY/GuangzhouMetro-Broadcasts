@@ -25,8 +25,8 @@ const EXPECTED_PATHS = [
   '/stations/suburban',
 ];
 
-describe('routes and SEO files', () => {
-  it('uses clean web URLs for all 18 routes', () => {
+describe('routes and SEO configuration', () => {
+  it('keeps all 18 legacy clean URLs mapped (via page or redirect)', () => {
     expect(ROUTE_MANIFEST).toHaveLength(18);
     expect(ROUTE_MANIFEST.map((route) => route.path).sort()).toEqual([...EXPECTED_PATHS].sort());
     expect(ROUTE_MANIFEST.every((route) => !route.path.startsWith('/pages/'))).toBe(true);
@@ -47,7 +47,32 @@ describe('routes and SEO files', () => {
     expect(router.currentRoute.value.query).toEqual({ line: '1', towards: 'gzers' });
   });
 
-  it('emits sitemap, robots, llms and redirects containing every route', () => {
+  it('maps legacy nested paths to new direction-based URLs', async () => {
+    await router.push('/metro/3/b4');
+    expect(router.currentRoute.value.path).toBe('/metro/3');
+
+    await router.push('/metro/3/b4/airport-north-haibang?foo=bar');
+    expect(router.currentRoute.value.path).toBe('/stations/metro');
+    expect(router.currentRoute.value.query).toEqual({
+      foo: 'bar',
+      direction: 'dir-3b4-apn2hb',
+    });
+
+    await router.push('/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express');
+    expect(router.currentRoute.value.path).toBe('/intercity/guangzhou-zhaoqing');
+  });
+
+  it('resolves dynamic metro/intercity paths and registers /admin with noindex', async () => {
+    const dynamicRoute = router.resolve('/metro/brand-new-line');
+    expect(dynamicRoute.matched.length).toBeGreaterThan(0);
+    expect(dynamicRoute.meta.dynamicLine).toBe(true);
+
+    const adminRoute = router.resolve('/admin');
+    expect(adminRoute.meta.noindex).toBe(true);
+    expect(adminRoute.meta.hidePublicHeader).toBe(true);
+  });
+
+  it('emits static _headers only and OG tags, leaving SEO files to the Worker', () => {
     const emitted = {};
     const plugin = seoFilesPlugin('https://example.test');
     plugin.generateBundle.call({
@@ -56,22 +81,16 @@ describe('routes and SEO files', () => {
       },
     });
 
-    expect(emitted['sitemap.xml'].match(/<loc>/g)).toHaveLength(18);
-    for (const path of EXPECTED_PATHS) {
-      const url = `https://example.test${path}`;
-      expect(emitted['sitemap.xml']).toContain(`<loc>${url}</loc>`);
-      expect(emitted['llms.txt']).toContain(url);
-      if (path !== '/') {
-        expect(emitted['_redirects']).toContain(`${path} /index.html 200`);
-      }
-    }
-    expect(emitted['robots.txt']).toContain('Sitemap: https://example.test/sitemap.xml');
+    expect(Object.keys(emitted)).toEqual(['_headers']);
+    expect(emitted._headers).toContain('/index.html');
+    expect(emitted._headers).not.toContain('_redirects');
 
-    const swa = JSON.parse(
-      fs.readFileSync(new URL('../public/staticwebapp.config.json', import.meta.url), 'utf8'),
-    );
-    expect(swa.navigationFallback.rewrite).toBe('/index.html');
-    expect(swa.navigationFallback.exclude).toContain('/assets/*');
-    expect(swa.navigationFallback.exclude).toContain('/static/*');
+    const tags = plugin.transformIndexHtml.handler('<head></head>');
+    expect(tags.map((tag) => tag.attrs.content)).toContain('https://example.test');
+
+    const wranglerToml = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+    expect(wranglerToml).toContain('[assets]');
+    expect(wranglerToml).toContain('not_found_handling = "single-page-application"');
+    expect(wranglerToml).toContain('run_worker_first = true');
   });
 });

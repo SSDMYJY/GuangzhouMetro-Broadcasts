@@ -13,6 +13,14 @@ export const joinUrl = (baseUrl, path) => {
 
 export const RESOURCE_BASE_URL = trimTrailingSlash(import.meta.env.VITE_RESOURCE_BASE_URL || '');
 
+// 默认同源请求 Worker 的 /api；如需跨域调用其他 API 地址再设置 VITE_API_BASE_URL。
+export const API_BASE_URL = trimTrailingSlash(import.meta.env.VITE_API_BASE_URL || '');
+
+export const apiUrl = (path) => {
+  const normalized = String(path || '').startsWith('/') ? String(path) : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+};
+
 export const RESOURCE_INTERCITY_BASE_URL = trimTrailingSlash(
   import.meta.env.VITE_RESOURCE_INTERCITY_BASE_URL || '',
 );

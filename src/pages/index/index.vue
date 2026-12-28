@@ -148,8 +148,13 @@
         </p>
       </div>
 
-      <div v-if="filteredLines.length" class="line-grid">
-        <HomeLineCard v-for="line in filteredLines" :key="line.id" :line="line" />
+      <div v-if="filteredLines.length" class="line-groups">
+        <div v-if="filteredMetroLines.length" class="line-grid line-grid--metro">
+          <HomeLineCard v-for="line in filteredMetroLines" :key="line.id" :line="line" />
+        </div>
+        <div v-if="filteredIntercityLines.length" class="line-grid line-grid--intercity">
+          <HomeLineCard v-for="line in filteredIntercityLines" :key="line.id" :line="line" />
+        </div>
       </div>
 
       <div v-if="!filteredLines.length" class="empty-state">
@@ -227,19 +232,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import NoticeBar from '@/components/NoticeBar.vue';
 import HomeLineCard from './components/HomeLineCard.vue';
 import HomeNetworkMap from './components/HomeNetworkMap.vue';
-import {
-  ALL_LINES,
-  INTERCITY_LINES,
-  LINE_CATEGORIES,
-  LINE_STATUS,
-  LIVE_LINES,
-  METRO_LINES,
-  UPCOMING_LINES,
-} from '@/data/home-lines';
+import { LINE_CATEGORIES, LINE_STATUS } from '@/data/home-lines';
+import { useCatalog } from '@/composables/useCatalog';
 import { INDEX_AUTHOR_LINK, INDEX_FORM_LINK } from '@/utils/env-config';
 
 const logoUrl = '/static/images/Guangzhou_Metro_logo.svg';
@@ -247,27 +245,49 @@ const qrcodeUrl = '/static/images/QRCode.png';
 const indexAuthorLink = INDEX_AUTHOR_LINK;
 const indexFormLink = INDEX_FORM_LINK;
 
-const liveCount = LIVE_LINES.length;
-const upcomingCount = UPCOMING_LINES.length;
+const { lines, loadCatalog } = useCatalog();
 
-const liveMetroNumbers = METRO_LINES.filter(
-  (line) => line.status === LINE_STATUS.LIVE && line.num,
-).map((line) => line.num);
-const noticeText = `欢迎投稿更多线路！目前已上线 ${liveMetroNumbers.join('、')} 号线及广肇城际，更多线路持续整理中。`;
+onMounted(() => {
+  loadCatalog();
+});
 
-const tabs = [
-  { key: 'all', label: '全部', count: ALL_LINES.length },
+const metroLines = computed(() =>
+  lines.value.filter((line) => line.category === LINE_CATEGORIES.METRO),
+);
+const intercityLines = computed(() =>
+  lines.value.filter((line) => line.category === LINE_CATEGORIES.INTERCITY),
+);
+
+const liveCount = computed(
+  () => lines.value.filter((line) => line.status === LINE_STATUS.LIVE).length,
+);
+const upcomingCount = computed(() => lines.value.length - liveCount.value);
+
+const noticeText = computed(() => {
+  const liveMetroNumbers = metroLines.value
+    .filter((line) => line.status === LINE_STATUS.LIVE && line.num)
+    .map((line) => line.num);
+  const liveIntercityNames = intercityLines.value
+    .filter((line) => line.status === LINE_STATUS.LIVE)
+    .map((line) => line.nameZh);
+  const metroPart = liveMetroNumbers.length ? `${liveMetroNumbers.join('、')} 号线` : '';
+  const parts = [metroPart, ...liveIntercityNames].filter(Boolean);
+  return `欢迎投稿更多线路！目前已上线 ${parts.join('及') || '多条线路'}，更多线路持续整理中。`;
+});
+
+const tabs = computed(() => [
+  { key: 'all', label: '全部', count: lines.value.length },
   {
     key: LINE_CATEGORIES.METRO,
     label: '地铁',
-    count: METRO_LINES.length,
+    count: metroLines.value.length,
   },
   {
     key: LINE_CATEGORIES.INTERCITY,
     label: '城际',
-    count: INTERCITY_LINES.length,
+    count: intercityLines.value.length,
   },
-];
+]);
 
 const activeCategory = ref('all');
 const keyword = ref('');
@@ -287,7 +307,13 @@ const matchesFilter = (line) => {
   return haystack.includes(kw);
 };
 
-const filteredLines = computed(() => ALL_LINES.filter(matchesFilter));
+const filteredLines = computed(() => lines.value.filter(matchesFilter));
+const filteredMetroLines = computed(() =>
+  filteredLines.value.filter((line) => line.category === LINE_CATEGORIES.METRO),
+);
+const filteredIntercityLines = computed(() =>
+  filteredLines.value.filter((line) => line.category === LINE_CATEGORIES.INTERCITY),
+);
 const filteredLiveCount = computed(
   () => filteredLines.value.filter((line) => line.status === LINE_STATUS.LIVE).length,
 );
@@ -753,11 +779,57 @@ const resetFilters = () => {
   color: #0f172a;
 }
 
-.line-grid {
+.line-groups {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-around;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 833.5px;
+}
+
+.line-grid {
+  display: grid;
+  column-gap: 24px;
+  row-gap: 10px;
+}
+
+.line-grid--metro {
+  grid-template-columns: repeat(5, 147.5px);
+  justify-content: space-between;
+}
+
+.line-grid--intercity {
+  grid-template-columns: repeat(2, 327.5px);
+  justify-content: space-between;
+}
+
+@media screen and (max-width: 880px) {
+  .line-grid--metro {
+    grid-template-columns: repeat(4, 147.5px);
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .line-grid--metro {
+    grid-template-columns: repeat(3, 147.5px);
+  }
+}
+
+@media screen and (max-width: 740px) {
+  .line-grid--intercity {
+    grid-template-columns: 327.5px;
+    justify-content: center;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .line-grid {
+    column-gap: 12px;
+  }
+
+  .line-grid--metro {
+    grid-template-columns: repeat(2, 147.5px);
+  }
 }
 
 /* ============ 空状态 ============ */
@@ -966,10 +1038,6 @@ const resetFilters = () => {
     flex: 1;
     justify-content: center;
     padding: 8px 10px;
-  }
-
-  .line-grid {
-    justify-content: center;
   }
 
   .contribute-card {

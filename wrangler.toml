@@ -1,0 +1,23 @@
+name = "gzmtr-broadcast"
+main = "worker/src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gzmtr-broadcast-db"
+# 执行 npx wrangler d1 create gzmtr-broadcast-db 后，将返回的真实 database_id 替换到这里
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "worker/migrations"
+
+[vars]
+# 站点正式地址（用于 sitemap.xml / robots.txt / llms.txt 绝对链接，留空时自动使用请求来源域名）
+SITE_URL = ""
+# 允许跨域读取 /api/public/* 的外部来源（逗号分隔；留空表示不开放跨域读取）
+ALLOWED_ORIGINS = ""

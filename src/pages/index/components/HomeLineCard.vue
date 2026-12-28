@@ -62,17 +62,16 @@ const tileStyle = computed(() => {
 </script>
 
 <style lang="scss" scoped>
-/* 按旧版 .line 样式还原：280rpx = 140px，10rpx = 5px，20rpx = 10px */
+/* 按旧版 .line 样式还原：总宽 147.5px（280rpx + 左右 padding）、高 4.5834rem、圆角 20rpx */
 .line-tile {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  box-sizing: content-box;
-  width: 8.75rem;
+  box-sizing: border-box;
+  width: 147.5px;
   height: 4.5834rem;
-  margin: 5px;
+  margin: 0;
   padding: 0 5px 0 2.5px;
   border-radius: 10px;
   color: #ffffff;
@@ -85,8 +84,8 @@ const tileStyle = computed(() => {
 }
 
 .line-tile--intercity {
-  width: 20rem;
-  min-width: 20rem;
+  width: 327.5px;
+  min-width: 0;
 }
 
 .line-tile:not(.line-tile--disabled):hover {
@@ -162,18 +161,6 @@ const tileStyle = computed(() => {
 
 .line-tile--intercity .line-tile__col--solo .line-tile__en {
   font-size: 1.1rem;
-}
-
-/* 极窄屏下城际 320px 固定宽度会超出内容区，改为占满整行 */
-@media screen and (max-width: 380px) {
-  .line-tile--intercity {
-    box-sizing: border-box;
-    flex-basis: 100%;
-    width: 100%;
-    min-width: 0;
-    margin: 5px 0;
-    padding: 0 10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

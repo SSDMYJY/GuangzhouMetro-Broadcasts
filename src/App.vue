@@ -1,6 +1,6 @@
 <template>
   <div class="app-shell">
-    <AppHeader />
+    <AppHeader v-if="!hidePublicHeader" />
     <main class="app-main">
       <PageHeader v-if="showPageHeader" />
       <router-view />
@@ -9,11 +9,21 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from '@/components/AppHeader.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useCatalog } from '@/composables/useCatalog';
 
 const route = useRoute();
-const showPageHeader = computed(() => route.path !== '/' && route.meta.showPageHeader !== false);
+const { loadCatalog } = useCatalog();
+
+const hidePublicHeader = computed(() => Boolean(route.meta.hidePublicHeader));
+const showPageHeader = computed(
+  () => !hidePublicHeader.value && route.path !== '/' && route.meta.showPageHeader !== false,
+);
+
+onMounted(() => {
+  loadCatalog();
+});
 </script>

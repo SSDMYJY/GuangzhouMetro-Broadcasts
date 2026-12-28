@@ -1,4 +1,11 @@
-export const STATION_PARAM_KEYS = Object.freeze(['line', 'towards', 'key1', 'key2', 'isexpress']);
+export const STATION_PARAM_KEYS = Object.freeze([
+  'direction',
+  'line',
+  'towards',
+  'key1',
+  'key2',
+  'isexpress',
+]);
 
 const SAFE_VALUE_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
 

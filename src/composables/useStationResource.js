@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { fetchStationResource } from '@/utils/station-resource';
+import { fetchPublicDirectionStations } from '@/api/catalog-api';
 
 export function useStationResource() {
   const stationRes = ref([]);
@@ -24,5 +25,25 @@ export function useStationResource() {
     }
   };
 
-  return { stationRes, loading, errorMessage, loadStations };
+  const loadDirectionStations = async (directionId, keywords = null) => {
+    loading.value = true;
+    errorMessage.value = '';
+    try {
+      const data = await fetchPublicDirectionStations(directionId, keywords);
+      const list = Array.isArray(data?.stationRes) ? data.stationRes : [];
+      stationRes.value = list;
+      if (!list.length) {
+        errorMessage.value = '当前方向暂未录入报站数据';
+      }
+      return data?.direction || null;
+    } catch (error) {
+      stationRes.value = [];
+      errorMessage.value = error?.message || '报站资源加载失败，请检查网络后刷新重试';
+    } finally {
+      loading.value = false;
+    }
+    return null;
+  };
+
+  return { stationRes, loading, errorMessage, loadStations, loadDirectionStations };
 }

@@ -44,7 +44,7 @@ export const METRO_LINES = [
     nameEn: 'Line 3',
     color: '#ECA154',
     textColor: '#FFFFFF',
-    to: '/metro/3/b4',
+    to: '/metro/3',
     status: LINE_STATUS.LIVE,
   },
   {

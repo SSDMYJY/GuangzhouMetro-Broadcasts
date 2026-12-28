@@ -45,4 +45,26 @@ describe('all 18 page routes render without runtime errors', () => {
     expect(html).toContain('class="site-header"');
     expect(html).not.toContain('class="page-header"');
   });
+
+  it('renders unknown custom line path via dynamic line-detail page', async () => {
+    await router.push('/metro/brand-new-line');
+    await router.isReady();
+    const app = createSSRApp(App);
+    app.use(router);
+    const html = await renderToString(app);
+    expect(typeof html).toBe('string');
+    expect(html.length).toBeGreaterThan(0);
+  });
+
+  it('renders admin login page without public header on /admin', async () => {
+    await router.push('/admin');
+    await router.isReady();
+    const app = createSSRApp(App);
+    app.use(router);
+    const html = await renderToString(app);
+
+    expect(html).toContain('后台管理');
+    expect(html).toContain('登录后台');
+    expect(html).not.toContain('class="site-header"');
+  });
 });

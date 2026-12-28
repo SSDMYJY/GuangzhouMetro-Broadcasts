@@ -1,0 +1,289 @@
+<template>
+  <div class="admin-layout">
+    <header class="admin-topbar">
+      <div class="admin-topbar__left">
+        <router-link to="/" class="admin-topbar__brand">广佛地铁报站</router-link>
+        <span class="admin-topbar__divider" aria-hidden="true">/</span>
+        <span class="admin-topbar__section">后台管理</span>
+      </div>
+      <div class="admin-topbar__actions">
+        <button
+          type="button"
+          class="adm-btn adm-btn--sm"
+          :disabled="loading"
+          @click="refreshCatalog"
+        >
+          <AdminIcon name="refresh" />
+          {{ loading ? '同步中…' : '刷新数据' }}
+        </button>
+        <router-link to="/" class="adm-btn adm-btn--sm" target="_blank">
+          <AdminIcon name="external" />
+          查看前台
+        </router-link>
+        <button type="button" class="adm-btn adm-btn--sm" @click="$emit('logout')">
+          <AdminIcon name="logout" />
+          退出登录
+        </button>
+      </div>
+    </header>
+
+    <div class="admin-body">
+      <aside class="admin-sidebar" aria-label="后台功能导航">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          class="admin-nav-item"
+          :class="{ 'admin-nav-item--active': activeTab === tab.key }"
+          @click="switchTab(tab.key)"
+        >
+          <AdminIcon :name="tab.icon" />
+          <span>{{ tab.label }}</span>
+        </button>
+      </aside>
+
+      <main class="admin-content">
+        <div v-if="toastMessage" class="adm-alert adm-alert--success" role="status">
+          <AdminIcon name="check" />
+          <span>{{ toastMessage }}</span>
+        </div>
+        <div v-if="loadError" class="adm-alert adm-alert--error" role="alert">
+          <AdminIcon name="warning" />
+          <span>{{ loadError }}</span>
+        </div>
+
+        <OverviewPanel
+          v-if="activeTab === 'overview'"
+          :catalog="catalog"
+          :loading="loading"
+          @switch-tab="switchTab"
+        />
+        <LinesPanel
+          v-else-if="activeTab === 'lines'"
+          :catalog="catalog"
+          :loading="loading"
+          @refresh="onDataChanged"
+          @notify="showToast"
+        />
+        <DirectionsPanel
+          v-else-if="activeTab === 'directions'"
+          :catalog="catalog"
+          :loading="loading"
+          @refresh="onDataChanged"
+          @notify="showToast"
+          @manage-stations="openStations"
+        />
+        <StationsPanel
+          v-else-if="activeTab === 'stations'"
+          :catalog="catalog"
+          :preferred-direction-id="preferredDirectionId"
+          @notify="showToast"
+          @refresh="onDataChanged"
+        />
+        <BackupPanel
+          v-else-if="activeTab === 'backup'"
+          @notify="showToast"
+          @refresh="onDataChanged"
+        />
+      </main>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue';
+import AdminIcon from './AdminIcon.vue';
+import OverviewPanel from './panels/OverviewPanel.vue';
+import LinesPanel from './panels/LinesPanel.vue';
+import DirectionsPanel from './panels/DirectionsPanel.vue';
+import StationsPanel from './panels/StationsPanel.vue';
+import BackupPanel from './panels/BackupPanel.vue';
+import { adminApi } from '@/api/admin-api';
+import { useCatalog } from '@/composables/useCatalog';
+
+defineEmits(['logout']);
+
+const tabs = [
+  { key: 'overview', label: '概览', icon: 'home' },
+  { key: 'lines', label: '线路管理', icon: 'edit' },
+  { key: 'directions', label: '方向管理', icon: 'copy' },
+  { key: 'stations', label: '车站与音频', icon: 'play' },
+  { key: 'backup', label: '备份与恢复', icon: 'download' },
+];
+
+const activeTab = ref('overview');
+const preferredDirectionId = ref('');
+const catalog = ref({
+  lines: [],
+  directions: [],
+  summary: { lines: 0, directions: 0, stations: 0 },
+});
+const loading = ref(false);
+const loadError = ref('');
+const toastMessage = ref('');
+let toastTimer = null;
+
+const { loadCatalog: refreshPublicCatalog } = useCatalog();
+
+const loadCatalogData = async () => {
+  loading.value = true;
+  loadError.value = '';
+  try {
+    catalog.value = await adminApi.getCatalog();
+  } catch (error) {
+    loadError.value = error?.message || '加载后台数据失败';
+  } finally {
+    loading.value = false;
+  }
+};
+
+const refreshCatalog = () => loadCatalogData();
+
+const onDataChanged = async () => {
+  await Promise.all([loadCatalogData(), refreshPublicCatalog({ force: true })]);
+};
+
+const showToast = (message) => {
+  toastMessage.value = message || '';
+  if (toastTimer) clearTimeout(toastTimer);
+  if (message) {
+    toastTimer = setTimeout(() => {
+      toastMessage.value = '';
+    }, 3500);
+  }
+};
+
+const switchTab = (key) => {
+  activeTab.value = key;
+};
+
+const openStations = (directionId) => {
+  preferredDirectionId.value = directionId;
+  activeTab.value = 'stations';
+};
+
+onMounted(() => {
+  loadCatalogData();
+  refreshPublicCatalog({ force: true });
+});
+</script>
+
+<style lang="scss" scoped>
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 24px;
+  background: #0f1f3d;
+  color: #ffffff;
+}
+
+.admin-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-topbar__brand {
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.admin-topbar__divider {
+  opacity: 0.5;
+}
+
+.admin-topbar__section {
+  font-size: 0.95rem;
+  opacity: 0.9;
+}
+
+.admin-topbar__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-body {
+  display: flex;
+  align-items: flex-start;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 24px;
+  gap: 24px;
+}
+
+.admin-sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 88px;
+}
+
+.admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #334155;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-nav-item:hover {
+  background: #f1f5f9;
+}
+
+.admin-nav-item--active,
+.admin-nav-item--active:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.admin-content {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .admin-body {
+    flex-direction: column;
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .admin-sidebar {
+    width: 100%;
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .admin-nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+</style>

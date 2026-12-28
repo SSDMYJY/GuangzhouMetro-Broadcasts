@@ -5,44 +5,101 @@ import {
   SITE_NAME,
   SITE_DESCRIPTION,
 } from './route-manifest';
+import { useCatalog } from '@/composables/useCatalog';
 
 const pageComponents = {
   home: () => import('@/pages/index/index.vue'),
-  line1: () => import('@/pages/line1/line1.vue'),
-  line2: () => import('@/pages/line2/line2.vue'),
-  line3: () => import('@/pages/line3/line3.vue'),
-  line3B4: () => import('@/pages/line3/B4/index.vue'),
-  line3B4Apn2hb: () => import('@/pages/line3/B4/apn2hb.vue'),
-  line4: () => import('@/pages/line4/line4.vue'),
-  line5: () => import('@/pages/line5/line5.vue'),
-  line6: () => import('@/pages/line6/line6.vue'),
-  line10: () => import('@/pages/line10/line10.vue'),
-  line12: () => import('@/pages/line12/line12.vue'),
-  line22: () => import('@/pages/line22/line22.vue'),
-  intercityHome: () =>
-    import('@/pages/guangzhou-zhaoqing-intercity/guangzhou-zhaoqing-intercity.vue'),
-  intercityXiaojinkouZhaoqing: () =>
-    import('@/pages/guangzhou-zhaoqing-intercity/xiaojinkou-zhaoqing.vue'),
-  intercityExpressXiaojinkouZhaoqing: () =>
-    import('@/pages/guangzhou-zhaoqing-intercity/express/xiaojinkou-zhaoqing.vue'),
+  lineDetail: () => import('@/pages/line-detail.vue'),
   stationList: () => import('@/pages/station-list.vue'),
   stationListIntercity: () => import('@/pages/station-list-intercity.vue'),
   stationListSuburban: () => import('@/pages/station-list-suburban.vue'),
 };
+
+// 原站点的特殊嵌套路由在新数据模型下的等价去向（保留旧链接与 query 不丢）。
+const LEGACY_NESTED_REDIRECTS = {
+  '/metro/3/b4': '/metro/3',
+  '/metro/3/b4/airport-north-haibang': '/stations/metro?direction=dir-3b4-apn2hb',
+  '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing': '/intercity/guangzhou-zhaoqing',
+  '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express': '/intercity/guangzhou-zhaoqing',
+};
+
+const LEGACY_LINE_COMPONENTS = new Set([
+  'line1',
+  'line2',
+  'line3',
+  'line3B4',
+  'line3B4Apn2hb',
+  'line4',
+  'line5',
+  'line6',
+  'line10',
+  'line12',
+  'line22',
+  'intercityHome',
+  'intercityXiaojinkouZhaoqing',
+  'intercityExpressXiaojinkouZhaoqing',
+]);
+
+const isNestedRedirectPath = (path) =>
+  Object.prototype.hasOwnProperty.call(LEGACY_NESTED_REDIRECTS, path);
 
 const legacyRoutes = Object.entries(LEGACY_ROUTE_REDIRECTS).map(([from, to]) => ({
   path: from,
   redirect: (route) => ({ path: to, query: route.query, hash: route.hash }),
 }));
 
-export const routes = [
-  ...ROUTE_MANIFEST.map((item) => ({
+const legacyNestedRoutes = Object.entries(LEGACY_NESTED_REDIRECTS).map(([from, target]) => ({
+  path: from,
+  redirect: (route) => {
+    const [targetPath, targetSearch] = target.split('?');
+    const targetQuery = Object.fromEntries(new URLSearchParams(targetSearch || ''));
+    return {
+      path: targetPath,
+      query: { ...route.query, ...targetQuery },
+      hash: route.hash,
+    };
+  },
+}));
+
+const manifestRoutes = ROUTE_MANIFEST.filter((item) => !isNestedRedirectPath(item.path)).map(
+  (item) => ({
     path: item.path,
     name: item.name,
-    component: pageComponents[item.componentKey],
+    component: LEGACY_LINE_COMPONENTS.has(item.componentKey)
+      ? pageComponents.lineDetail
+      : pageComponents[item.componentKey],
     meta: item,
-  })),
+  }),
+);
+
+export const routes = [
+  ...manifestRoutes,
+  // 数据驱动的新增线路与分支路径（未写进静态 manifest 也能直接访问）
+  {
+    path: '/metro/:pathMatch(.*)+',
+    name: 'metro-line-dynamic',
+    component: pageComponents.lineDetail,
+    meta: { title: '地铁线路', section: 'metro', dynamicLine: true },
+  },
+  {
+    path: '/intercity/:pathMatch(.*)+',
+    name: 'intercity-line-dynamic',
+    component: pageComponents.lineDetail,
+    meta: { title: '城际线路', section: 'intercity', dynamicLine: true },
+  },
   ...legacyRoutes,
+  ...legacyNestedRoutes,
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('@/pages/admin/AdminRoot.vue'),
+    meta: {
+      title: '后台管理',
+      showPageHeader: false,
+      hidePublicHeader: true,
+      noindex: true,
+    },
+  },
   {
     path: '/:pathMatch(.*)*',
     redirect: '/',
@@ -61,14 +118,35 @@ const router = createRouter({
   },
 });
 
+const ensureRobotsMeta = (noindex) => {
+  if (typeof document === 'undefined') return;
+  let meta = document.querySelector('meta[name="robots"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.setAttribute('name', 'robots');
+    document.head.appendChild(meta);
+  }
+  meta.setAttribute(
+    'content',
+    noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large',
+  );
+};
+
 router.afterEach((to) => {
   if (typeof document === 'undefined') return;
-  document.title = to.meta.fullTitle || `${to.meta.title} - ${SITE_NAME}`;
+  let title = to.meta.fullTitle || `${to.meta.title} - ${SITE_NAME}`;
+  if (to.meta.dynamicLine) {
+    const { findLineByRoutePath } = useCatalog();
+    const line = findLineByRoutePath(to.path);
+    if (line) title = `${line.nameZh} - ${SITE_NAME}`;
+  }
+  document.title = title;
   const description = to.meta.description || SITE_DESCRIPTION;
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) {
     metaDesc.setAttribute('content', description);
   }
+  ensureRobotsMeta(Boolean(to.meta.noindex));
 });
 
 export default router;

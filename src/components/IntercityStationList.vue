@@ -6,15 +6,15 @@
     <div class="station-list-grid">
       <StationCard
         v-for="(item, index) in stationRes"
-        :key="`${item.title}-${index}`"
+        :key="item.id || `${item.title}-${index}`"
         :title="`${item.title} ${item.subtitle}`"
         class="station"
       >
         <div>{{ formatZhTitle(item.title) }}</div>
         <div>{{ formatEnSubtitle(item.subtitle) }}</div>
         <div class="btnGroup">
-          <button type="button" @click="play(item.src.approach)">报站</button>
-          <button type="button" @click="play(item.src.arrived)">到站</button>
+          <button type="button" @click="play(audioUrls(item).approach)">报站</button>
+          <button type="button" @click="play(audioUrls(item).arrived)">到站</button>
           <button type="button" class="stop-play" @click="stop">停止播放</button>
         </div>
       </StationCard>
@@ -23,13 +23,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import StationCard from '@/components/StationCard.vue';
 import { useAudioPlayer } from '@/composables/useAudioPlayer';
 import { useStationResource } from '@/composables/useStationResource';
 import { RESOURCE_INTERCITY_BASE_URL, joinUrl } from '@/utils/env-config';
 import { resolveStationParams } from '@/utils/station-params';
+import { INITIAL_DIRECTIONS } from '@/data/initial-directions';
 
 const DEFAULT_PARAMS = Object.freeze({
   line: '72',
@@ -41,26 +42,71 @@ const DEFAULT_PARAMS = Object.freeze({
 
 const route = useRoute();
 const pageParams = computed(() => resolveStationParams(route.query, DEFAULT_PARAMS));
-const { stationRes, loading, errorMessage, loadStations } = useStationResource();
+const { stationRes, loading, errorMessage, loadStations, loadDirectionStations } =
+  useStationResource();
 const { errorMessage: playerError, play, stop } = useAudioPlayer();
 
-const useMetroStyleText = computed(() => Number(pageParams.value.line) < 70);
+const loadedStyleType = ref('');
 
-const formatZhTitle = (title) =>
-  useMetroStyleText.value && title.endsWith('站') ? title : `${title} 站`;
+const useMetroStyleText = computed(() =>
+  loadedStyleType.value ? loadedStyleType.value === 'metro' : Number(pageParams.value.line) < 70,
+);
 
-const formatEnSubtitle = (subtitle) => {
+const formatZhTitle = (title = '') => (title.endsWith('站') ? title : `${title} 站`);
+
+const formatEnSubtitle = (subtitle = '') => {
   if (useMetroStyleText.value) {
     return subtitle.endsWith('Railway Station') ? subtitle : `${subtitle} Station`;
   }
-  return `${subtitle} Railway Station`;
+  return subtitle.endsWith('Railway Station') ? subtitle : `${subtitle} Railway Station`;
 };
 
-onMounted(() => {
-  const { line, key1, key2, towards, isexpress } = pageParams.value;
-  loadStations(joinUrl(RESOURCE_INTERCITY_BASE_URL, `${line}-${towards}-${isexpress}.json`), [
-    key1,
-    key2,
-  ]);
-});
+const audioUrls = (item) => {
+  if (item.src && typeof item.src === 'object') {
+    return {
+      approach: item.src.approach || item.src.arrived || '',
+      arrived: item.src.arrived || item.src.approach || '',
+    };
+  }
+  return { approach: item.src || '', arrived: item.src || '' };
+};
+
+watch(
+  () => route.query,
+  async () => {
+    if (typeof window === 'undefined') return;
+    const params = pageParams.value;
+    const keywords = [route.query.key1, route.query.key2].filter(
+      (value) => typeof value === 'string' && value.trim(),
+    );
+    if (params.direction) {
+      const direction = await loadDirectionStations(
+        params.direction,
+        keywords.length ? keywords : null,
+      );
+      loadedStyleType.value = direction?.styleType || '';
+      return;
+    }
+    loadedStyleType.value = '';
+    const legacyDirection = INITIAL_DIRECTIONS.find(
+      (item) => item.id === `dir-${params.line}-${params.towards}`,
+    );
+    if (legacyDirection) {
+      await loadDirectionStations(legacyDirection.id, keywords.length ? keywords : null);
+      return;
+    }
+    if (RESOURCE_INTERCITY_BASE_URL) {
+      await loadStations(
+        joinUrl(
+          RESOURCE_INTERCITY_BASE_URL,
+          `${params.line}-${params.towards}-${params.isexpress}.json`,
+        ),
+        [params.key1, params.key2],
+      );
+      return;
+    }
+    await loadDirectionStations('dir-72-local-xjk2zq', keywords.length ? keywords : null);
+  },
+  { immediate: true },
+);
 </script>

@@ -47,4 +47,16 @@ describe('station-params', () => {
     });
     expect(sanitizeStationParams({ line: '../5', key1: 'A/B' })).toEqual({});
   });
+
+  it('allows direction id in station query whitelist', () => {
+    const loc = buildStationLocation('/stations/metro', {
+      direction: 'dir-3b4-apn2hb',
+      ignored: 'x',
+    });
+    expect(loc.query).toEqual({ direction: 'dir-3b4-apn2hb' });
+    expect(resolveStationParams({ direction: 'dir-1-xl2gz' }, DEFAULT_PARAMS)).toEqual({
+      ...DEFAULT_PARAMS,
+      direction: 'dir-1-xl2gz',
+    });
+  });
 });
