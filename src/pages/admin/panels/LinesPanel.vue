@@ -24,7 +24,7 @@
       <table class="adm-table">
         <thead>
           <tr>
-            <th style="width: 70px">排序</th>
+            <th style="width: 92px">排序</th>
             <th>线路</th>
             <th>类型 / 状态</th>
             <th>前台路径</th>
@@ -36,7 +36,7 @@
         <tbody>
           <tr v-for="(line, index) in filteredLines" :key="line.id">
             <td>
-              <div class="adm-actions">
+              <div class="sort-actions">
                 <button
                   type="button"
                   class="adm-icon-btn"
@@ -59,30 +59,9 @@
             </td>
             <td>
               <div class="line-cell">
-                <span
-                  v-if="line.emblem || line.num"
-                  class="page-header__emblem"
-                  :style="{ backgroundColor: line.color, color: line.textColor || '#FFFFFF' }"
-                  aria-hidden="true"
-                >
-                  <span class="page-header__emblem-main">{{ line.emblem || line.num }}</span>
-                  <span v-if="line.unit" class="page-header__emblem-unit">{{ line.unit }}</span>
-                </span>
-                <span
-                  v-else
-                  class="page-header__emblem page-header__emblem--icon"
-                  aria-hidden="true"
-                >
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
-                    <path
-                      d="M6 4h12a2 2 0 012 2v9a3 3 0 01-3 3H7a3 3 0 01-3-3V6a2 2 0 012-2zM4 11h16M8 8h2M14 8h2M8 15h.01M16 15h.01"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </span>
+                <div class="line-card-preview" @click.prevent>
+                  <HomeLineCard :line="line" />
+                </div>
                 <div>
                   <strong>{{ line.nameZh }}</strong>
                   <div class="adm-muted">{{ line.nameEn || '—' }} · ID: {{ line.id }}</div>
@@ -531,11 +510,23 @@ const saveLine = async () => {
 </script>
 
 <style lang="scss" scoped>
+.sort-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .line-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 180px;
+  gap: 14px;
+  min-width: 220px;
+}
+
+.line-card-preview {
+  flex-shrink: 0;
+  cursor: default;
 }
 
 .preview-stage {

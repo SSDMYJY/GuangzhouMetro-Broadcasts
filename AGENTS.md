@@ -54,7 +54,7 @@
 - **线路色块样式全站统一以首页 `HomeLineCard` 为准**：
   - 首页卡片使用 `src/pages/index/components/HomeLineCard.vue`（大号数字在左、单位与英文在右；「整理中」显示灰色置灰）。
   - 线路页标题区色块（`src/components/PageHeader.vue`）直接渲染 `HomeLineCard` 与首页保持一致，不要再改成自定义方块徽标。
-  - 后台新建/编辑弹窗的卡片实时预览也直接渲染 `HomeLineCard`。
+  - 后台新建/编辑弹窗的卡片实时预览与线路管理表格里的色块也都直接渲染 `HomeLineCard`（表格/预览容器内用 `@click.prevent` 拦截点击跳转）。
   - 注意不要随意给「纯展示」的 `HomeLineCard` 传 `to: undefined`，`HomeLineCard` 内部会把 `!line.to` 判定为置灰态。
 - 用户对文件修改有固定汇报习惯时，按「文件 — 改动位置 — 原因」汇报，说明行数/验证来源，只基于真实工具结果声称完成。
 
