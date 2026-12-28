@@ -21,3 +21,17 @@ migrations_dir = "worker/migrations"
 SITE_URL = "https://gzsimulator.netstd.eu.cc"
 # 允许跨域读取 /api/public/* 的外部来源（逗号分隔；留空表示不开放跨域读取）
 ALLOWED_ORIGINS = ""
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+persist = true
+
+[observability.issue_detection]
+enabled = true
