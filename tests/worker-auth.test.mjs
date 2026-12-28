@@ -53,7 +53,7 @@ describe('Worker admin authentication and security', () => {
     expect(catalogRes.status).toBe(200);
     const catalog = await catalogRes.json();
     expect(catalog.lines).toEqual([]);
-    expect(catalog.summary).toEqual({ lines: 0, directions: 0, stations: 0 });
+    expect(catalog.summary).toEqual({ lines: 0, directions: 0, stations: 0, sites: 0 });
   });
 
   it('rejects requests without token, forged token or after logout', async () => {

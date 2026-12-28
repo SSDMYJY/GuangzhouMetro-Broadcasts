@@ -162,6 +162,36 @@ export const validateDirectionInput = (body: unknown) => {
   };
 };
 
+export const isValidId = (value: string) => SAFE_ID.test(value);
+
+export const normalizeSiteNameKey = (value: string) =>
+  String(value || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .toLowerCase();
+
+export const validateSiteInput = (body: unknown) => {
+  const record = asRecord(body, '站点数据');
+  const nameZh = str(record.nameZh ?? record.name_zh, 120, '中文站名', true);
+  const nameKey = normalizeSiteNameKey(nameZh);
+  if (!nameKey) throw new ValidationError('中文站名不能为空');
+  const rawId = record.id;
+  const id = typeof rawId === 'string' && SAFE_ID.test(rawId) ? rawId : undefined;
+  return {
+    id,
+    nameZh,
+    nameEn: str(record.nameEn ?? record.name_en, 200, '英文站名'),
+    nameKey,
+  };
+};
+
+const parseStationSiteId = (value: unknown): string | null | undefined => {
+  if (value === undefined) return undefined;
+  if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  if (typeof value === 'string' && SAFE_ID.test(value.trim())) return value.trim();
+  throw new ValidationError('关联站点 ID 格式不正确');
+};
+
 export const validateStationInput = (body: unknown): NormalizedStationInput => {
   const record = asRecord(body, '车站数据');
   const src = record.src;
@@ -196,6 +226,7 @@ export const validateStationInput = (body: unknown): NormalizedStationInput => {
     audioUrl,
     arrivedAudioUrl,
     sortOrder: intValue(record.sortOrder ?? record.sort_order, 0),
+    siteId: parseStationSiteId('siteId' in record ? record.siteId : record.site_id),
   };
 };
 
@@ -207,5 +238,3 @@ export const validateStationBatch = (body: unknown) => {
   if (items.length > 500) throw new ValidationError('单个方向最多保存 500 条车站记录');
   return items.map(validateStationInput);
 };
-
-export const isValidId = (value: string) => SAFE_ID.test(value);

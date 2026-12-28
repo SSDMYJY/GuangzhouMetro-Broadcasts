@@ -22,17 +22,23 @@ import {
   getDirectionById,
   getLineById,
   getPublicCatalog,
+  getSiteById,
+  getSiteNameMap,
+  listAdminSites,
   mapDirection,
   mapLine,
+  mapSite,
+  resolveStationSiteIds,
   serializeStationItem,
 } from './db';
-import type { DirectionRow, Env, LineRow, StationRow } from './types';
+import type { DirectionRow, Env, LineRow, SiteRow, StationRow } from './types';
 import {
   ValidationError,
   isValidId,
   parseDestinations,
   validateDirectionInput,
   validateLineInput,
+  validateSiteInput,
   validateStationBatch,
   validateStationInput,
 } from './validation';
@@ -81,7 +87,7 @@ const runInChunks = async (db: D1Database, statements: D1PreparedStatement[], si
 
 const resolveUniqueId = async (
   db: D1Database,
-  table: 'lines' | 'directions',
+  table: 'lines' | 'directions' | 'sites',
   requested: unknown,
 ): Promise<string> => {
   if (requested !== undefined && requested !== null && requested !== '') {
@@ -106,6 +112,35 @@ const fetchStationsPayload = async (db: D1Database, direction: DirectionRow) => 
     .bind(direction.id)
     .all<StationRow>();
   return (result.results || []).map((row) => serializeStationItem(row, direction.style_type));
+};
+
+const toAdminStationItems = async (db: D1Database, direction: DirectionRow) => {
+  const items = await fetchStationsPayload(db, direction);
+  const styleType = direction.style_type;
+  const siteNames = await getSiteNameMap(db);
+  return items.map((item) => ({
+    id: item.id,
+    title: item.title,
+    subtitle: item.subtitle,
+    destination: item.destination,
+    siteId: item.siteId,
+    siteName: item.siteId ? siteNames.get(item.siteId) || '' : '',
+    audioUrl:
+      styleType === 'intercity'
+        ? (item.src as { approach: string }).approach
+        : (item.src as string),
+    arrivedAudioUrl: styleType === 'intercity' ? (item.src as { arrived: string }).arrived : '',
+  }));
+};
+
+const assertSiteNameUnique = async (db: D1Database, nameKey: string, excludeId?: string) => {
+  const existing = await db
+    .prepare('SELECT id FROM sites WHERE name_key = ?')
+    .bind(nameKey)
+    .first<{ id: string }>();
+  if (existing && existing.id !== excludeId) {
+    throw new ValidationError('同名站点已存在，请直接关联现有站点或使用合并功能');
+  }
 };
 
 const fetchProtectedStationsPayload = async (
@@ -134,6 +169,7 @@ const fetchProtectedStationsPayload = async (
         title: row.title,
         subtitle: row.subtitle || '',
         destination: parseDestinations(row.destination),
+        siteId: row.site_id ?? null,
         src: isIntercity ? { approach, arrived: arrived || approach } : approach,
       };
     }),
@@ -513,26 +549,197 @@ export const createApiApp = () => {
     return c.json({ ok: true });
   });
 
+  // ---------- 全局站点管理（跨线路换乘识别） ----------
+
+  app.get('/api/admin/sites', async (c) => {
+    const keyword = (c.req.query('keyword') || '').trim().toLowerCase();
+    const lineId = (c.req.query('lineId') || '').trim();
+    let items = await listAdminSites(c.env.DB);
+    if (keyword) {
+      items = items.filter(
+        (item) =>
+          item.nameZh.toLowerCase().includes(keyword) ||
+          item.nameEn.toLowerCase().includes(keyword),
+      );
+    }
+    if (lineId)
+      items = items.filter((item) => (item.lines || []).some((line) => line.id === lineId));
+    return c.json({ items });
+  });
+
+  app.post('/api/admin/sites', async (c) => {
+    const body = await readJson(c);
+    const input = validateSiteInput(body);
+    await assertSiteNameUnique(c.env.DB, input.nameKey);
+    const id = await resolveUniqueId(
+      c.env.DB,
+      'sites',
+      (body as { id?: unknown } | null)?.id ?? input.id,
+    );
+    const now = new Date().toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO sites (id, name_zh, name_en, name_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, input.nameZh, input.nameEn, input.nameKey, now, now)
+      .run();
+    await bumpCatalogVersion(c.env.DB);
+    const row = await getSiteById(c.env.DB, id);
+    return c.json({ site: mapSite(row!) }, 201);
+  });
+
+  // 批量补建当前未关联报站条目的站点；放在 /sites/:id 类路由之前不影响，Hono 按段匹配
+  app.post('/api/admin/sites/sync', async (c) => {
+    const result = await c.env.DB.prepare(
+      'SELECT id, title FROM station_items WHERE site_id IS NULL ORDER BY sort_order ASC',
+    ).all<{ id: string; title: string }>();
+    const rows = result.results || [];
+    if (!rows.length) return c.json({ ok: true, linked: 0 });
+
+    const autoMap = await resolveStationSiteIds(
+      c.env.DB,
+      rows.map((row) => ({ title: row.title, siteId: undefined })),
+    );
+    const now = new Date().toISOString();
+    const statements: D1PreparedStatement[] = [];
+    rows.forEach((row, index) => {
+      const siteId = autoMap[index];
+      if (siteId) {
+        statements.push(
+          c.env.DB.prepare(
+            'UPDATE station_items SET site_id = ?, updated_at = ? WHERE id = ? AND site_id IS NULL',
+          ).bind(siteId, now, row.id),
+        );
+      }
+    });
+    if (statements.length) await runInChunks(c.env.DB, statements);
+    await bumpCatalogVersion(c.env.DB);
+    return c.json({ ok: true, linked: statements.length });
+  });
+
+  app.get('/api/admin/sites/:id', async (c) => {
+    const id = c.req.param('id');
+    const site = await getSiteById(c.env.DB, id);
+    if (!site) return c.json({ error: '站点不存在' }, 404);
+    const result = await c.env.DB.prepare(
+      `SELECT si.id, si.title, si.subtitle, si.site_id, si.direction_id,
+              d.title_cn AS direction_title, d.section AS direction_section,
+              l.id AS line_id, l.name_zh AS line_name, l.color AS line_color, l.category AS line_category
+       FROM station_items si
+       INNER JOIN directions d ON d.id = si.direction_id
+       INNER JOIN lines l ON l.id = d.line_id
+       WHERE si.site_id = ?
+       ORDER BY l.sort_order ASC, d.sort_order ASC, si.sort_order ASC`,
+    )
+      .bind(id)
+      .all<{
+        id: string;
+        title: string;
+        subtitle: string;
+        site_id: string | null;
+        direction_id: string;
+        direction_title: string;
+        direction_section: string;
+        line_id: string;
+        line_name: string;
+        line_color: string;
+        line_category: string;
+      }>();
+    return c.json({
+      site: mapSite(site),
+      items: (result.results || []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        subtitle: row.subtitle,
+        siteId: row.site_id,
+        directionId: row.direction_id,
+        directionTitle: row.direction_title,
+        directionSection: row.direction_section,
+        lineId: row.line_id,
+        lineName: row.line_name,
+        lineColor: row.line_color,
+        lineCategory: row.line_category === 'intercity' ? 'intercity' : 'metro',
+      })),
+    });
+  });
+
+  app.put('/api/admin/sites/:id', async (c) => {
+    const id = c.req.param('id');
+    const existing = await getSiteById(c.env.DB, id);
+    if (!existing) return c.json({ error: '站点不存在' }, 404);
+    const input = validateSiteInput(await readJson(c));
+    await assertSiteNameUnique(c.env.DB, input.nameKey, id);
+    await c.env.DB.prepare(
+      'UPDATE sites SET name_zh = ?, name_en = ?, name_key = ?, updated_at = ? WHERE id = ?',
+    )
+      .bind(input.nameZh, input.nameEn, input.nameKey, new Date().toISOString(), id)
+      .run();
+    await bumpCatalogVersion(c.env.DB);
+    const row = await getSiteById(c.env.DB, id);
+    return c.json({ site: mapSite(row!) });
+  });
+
+  app.delete('/api/admin/sites/:id', async (c) => {
+    const id = c.req.param('id');
+    const existing = await getSiteById(c.env.DB, id);
+    if (!existing) return c.json({ error: '站点不存在' }, 404);
+    const now = new Date().toISOString();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        'UPDATE station_items SET site_id = NULL, updated_at = ? WHERE site_id = ?',
+      ).bind(now, id),
+      c.env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(id),
+    ]);
+    await bumpCatalogVersion(c.env.DB);
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/admin/sites/:id/merge', async (c) => {
+    const sourceId = c.req.param('id');
+    const source = await getSiteById(c.env.DB, sourceId);
+    if (!source) return c.json({ error: '源站点不存在' }, 404);
+    const body = (await readJson(c)) as { targetSiteId?: unknown };
+    const targetId = typeof body?.targetSiteId === 'string' ? body.targetSiteId.trim() : '';
+    if (!targetId || targetId === sourceId) {
+      throw new ValidationError('请选择另一个目标站点进行合并');
+    }
+    const target = await getSiteById(c.env.DB, targetId);
+    if (!target) return c.json({ error: '目标站点不存在' }, 404);
+
+    const countRow = await c.env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM station_items WHERE site_id = ?',
+    )
+      .bind(sourceId)
+      .first<{ count: number }>();
+    const now = new Date().toISOString();
+    const statements: D1PreparedStatement[] = [
+      c.env.DB.prepare(
+        'UPDATE station_items SET site_id = ?, updated_at = ? WHERE site_id = ?',
+      ).bind(targetId, now, sourceId),
+    ];
+    if (!target.name_en && source.name_en) {
+      statements.push(
+        c.env.DB.prepare('UPDATE sites SET name_en = ?, updated_at = ? WHERE id = ?').bind(
+          source.name_en,
+          now,
+          targetId,
+        ),
+      );
+    }
+    statements.push(c.env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(sourceId));
+    await c.env.DB.batch(statements);
+    await bumpCatalogVersion(c.env.DB);
+    return c.json({ ok: true, moved: countRow?.count || 0 });
+  });
+
   // ---------- 车站与音频管理 ----------
 
   app.get('/api/admin/directions/:directionId/stations', async (c) => {
     const direction = await getDirectionById(c.env.DB, c.req.param('directionId'));
     if (!direction) return c.json({ error: '方向不存在' }, 404);
-    const items = await fetchStationsPayload(c.env.DB, direction);
-    const styleType = direction.style_type;
     return c.json({
       direction: mapDirection(direction),
-      items: items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        subtitle: item.subtitle,
-        destination: item.destination,
-        audioUrl:
-          styleType === 'intercity'
-            ? (item.src as { approach: string }).approach
-            : (item.src as string),
-        arrivedAudioUrl: styleType === 'intercity' ? (item.src as { arrived: string }).arrived : '',
-      })),
+      items: await toAdminStationItems(c.env.DB, direction),
     });
   });
 
@@ -542,6 +749,7 @@ export const createApiApp = () => {
       return c.json({ error: '方向不存在' }, 404);
     }
     const input = validateStationInput(await readJson(c));
+    const [siteId] = await resolveStationSiteIds(c.env.DB, [input]);
     const id = newId();
     const now = new Date().toISOString();
     const countRow = await c.env.DB.prepare(
@@ -550,8 +758,8 @@ export const createApiApp = () => {
       .bind(directionId)
       .first<{ count: number }>();
     await c.env.DB.prepare(
-      `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, site_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
         id,
@@ -562,20 +770,21 @@ export const createApiApp = () => {
         input.audioUrl,
         input.arrivedAudioUrl,
         countRow?.count || 0,
+        siteId ?? null,
         now,
         now,
       )
       .run();
     await bumpCatalogVersion(c.env.DB);
-    return c.json({ id }, 201);
+    return c.json({ id, siteId: siteId ?? null }, 201);
   });
 
   app.put('/api/admin/directions/:directionId/stations/batch', async (c) => {
     const directionId = c.req.param('directionId');
-    if (!(await getDirectionById(c.env.DB, directionId))) {
-      return c.json({ error: '方向不存在' }, 404);
-    }
+    const direction = await getDirectionById(c.env.DB, directionId);
+    if (!direction) return c.json({ error: '方向不存在' }, 404);
     const items = validateStationBatch(await readJson(c));
+    const siteIds = await resolveStationSiteIds(c.env.DB, items);
     const existingResult = await c.env.DB.prepare(
       'SELECT id FROM station_items WHERE direction_id = ?',
     )
@@ -588,11 +797,12 @@ export const createApiApp = () => {
 
     items.forEach((item, index) => {
       const destinationJson = JSON.stringify(item.destination);
+      const siteId = siteIds[index] ?? null;
       if (item.id && existingIds.has(item.id)) {
         keepIds.add(item.id);
         statements.push(
           c.env.DB.prepare(
-            `UPDATE station_items SET title = ?, subtitle = ?, destination = ?, audio_url = ?, arrived_audio_url = ?, sort_order = ?, updated_at = ?
+            `UPDATE station_items SET title = ?, subtitle = ?, destination = ?, audio_url = ?, arrived_audio_url = ?, sort_order = ?, site_id = ?, updated_at = ?
              WHERE id = ? AND direction_id = ?`,
           ).bind(
             item.title,
@@ -601,6 +811,7 @@ export const createApiApp = () => {
             item.audioUrl,
             item.arrivedAudioUrl,
             index,
+            siteId,
             now,
             item.id!,
             directionId,
@@ -611,8 +822,8 @@ export const createApiApp = () => {
         keepIds.add(insertId);
         statements.push(
           c.env.DB.prepare(
-            `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, site_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(
             insertId,
             directionId,
@@ -622,6 +833,7 @@ export const createApiApp = () => {
             item.audioUrl,
             item.arrivedAudioUrl,
             index,
+            siteId,
             now,
             now,
           ),
@@ -643,22 +855,37 @@ export const createApiApp = () => {
     if (statements.length) await runInChunks(c.env.DB, statements);
     await bumpCatalogVersion(c.env.DB);
 
-    const direction = (await getDirectionById(c.env.DB, directionId))!;
-    const updated = await fetchStationsPayload(c.env.DB, direction);
-    return c.json({
-      items: updated.map((item) => ({
-        id: item.id,
-        title: item.title,
-        subtitle: item.subtitle,
-        destination: item.destination,
-        audioUrl:
-          direction.style_type === 'intercity'
-            ? (item.src as { approach: string }).approach
-            : (item.src as string),
-        arrivedAudioUrl:
-          direction.style_type === 'intercity' ? (item.src as { arrived: string }).arrived : '',
-      })),
-    });
+    const updatedDirection = (await getDirectionById(c.env.DB, directionId))!;
+    return c.json({ items: await toAdminStationItems(c.env.DB, updatedDirection) });
+  });
+
+  app.put('/api/admin/station-items/:id/site', async (c) => {
+    const id = c.req.param('id');
+    const existing = await c.env.DB.prepare('SELECT id FROM station_items WHERE id = ?')
+      .bind(id)
+      .first<{ id: string }>();
+    if (!existing) return c.json({ error: '车站记录不存在' }, 404);
+    const body = await readJson(c);
+    if (!body || typeof body !== 'object' || !('siteId' in body)) {
+      throw new ValidationError('请提供 siteId 参数（站点 ID 或 null）');
+    }
+    const rawSiteId = (body as { siteId: unknown }).siteId;
+    let siteId: string | null = null;
+    if (rawSiteId === null || rawSiteId === '') {
+      siteId = null;
+    } else if (typeof rawSiteId === 'string' && isValidId(rawSiteId.trim())) {
+      siteId = rawSiteId.trim();
+    } else {
+      throw new ValidationError('关联站点 ID 格式不正确');
+    }
+    if (siteId && !(await getSiteById(c.env.DB, siteId))) {
+      throw new ValidationError('指定的关联站点不存在');
+    }
+    await c.env.DB.prepare('UPDATE station_items SET site_id = ?, updated_at = ? WHERE id = ?')
+      .bind(siteId, new Date().toISOString(), id)
+      .run();
+    await bumpCatalogVersion(c.env.DB);
+    return c.json({ ok: true, siteId });
   });
 
   app.put('/api/admin/stations/:id', async (c) => {
@@ -668,8 +895,9 @@ export const createApiApp = () => {
       .first<{ id: string }>();
     if (!existing) return c.json({ error: '车站记录不存在' }, 404);
     const input = validateStationInput(await readJson(c));
+    const [siteId] = await resolveStationSiteIds(c.env.DB, [input]);
     await c.env.DB.prepare(
-      `UPDATE station_items SET title = ?, subtitle = ?, destination = ?, audio_url = ?, arrived_audio_url = ?, updated_at = ?
+      `UPDATE station_items SET title = ?, subtitle = ?, destination = ?, audio_url = ?, arrived_audio_url = ?, site_id = ?, updated_at = ?
        WHERE id = ?`,
     )
       .bind(
@@ -678,12 +906,13 @@ export const createApiApp = () => {
         JSON.stringify(input.destination),
         input.audioUrl,
         input.arrivedAudioUrl,
+        siteId ?? null,
         new Date().toISOString(),
         id,
       )
       .run();
     await bumpCatalogVersion(c.env.DB);
-    return c.json({ ok: true });
+    return c.json({ ok: true, siteId: siteId ?? null });
   });
 
   app.delete('/api/admin/stations/:id', async (c) => {
@@ -701,7 +930,19 @@ export const createApiApp = () => {
     const source = await getDirectionById(c.env.DB, sourceId);
     if (!source) return c.json({ error: '来源方向不存在' }, 404);
     const mode = body?.mode === 'append' ? 'append' : 'replace';
-    const sourceItems = await fetchStationsPayload(c.env.DB, source);
+    const sourceResult = await c.env.DB.prepare(
+      'SELECT * FROM station_items WHERE direction_id = ? ORDER BY sort_order ASC, created_at ASC',
+    )
+      .bind(source.id)
+      .all<StationRow>();
+    const sourceRows = sourceResult.results || [];
+    const resolvedSiteIds = await resolveStationSiteIds(
+      c.env.DB,
+      sourceRows.map((row) => ({
+        title: row.title,
+        siteId: row.site_id === null ? undefined : row.site_id,
+      })),
+    );
 
     const statements: D1PreparedStatement[] = [];
     let startOrder = 0;
@@ -718,31 +959,30 @@ export const createApiApp = () => {
       startOrder = (maxRow?.max_order ?? -1) + 1;
     }
     const now = new Date().toISOString();
-    sourceItems.forEach((item, index) => {
+    sourceRows.forEach((row, index) => {
       statements.push(
         c.env.DB.prepare(
-          `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, site_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
           newId(),
           targetId,
-          item.title,
-          item.subtitle,
-          JSON.stringify(item.destination),
-          source.style_type === 'intercity'
-            ? (item.src as { approach: string }).approach
-            : (item.src as string),
-          source.style_type === 'intercity' ? (item.src as { arrived: string }).arrived : '',
+          row.title,
+          row.subtitle,
+          row.destination,
+          row.audio_url,
+          row.arrived_audio_url,
           startOrder + index,
+          resolvedSiteIds[index] ?? null,
           now,
           now,
         ),
       );
     });
 
-    await c.env.DB.batch(statements);
+    if (statements.length) await runInChunks(c.env.DB, statements);
     await bumpCatalogVersion(c.env.DB);
-    return c.json({ ok: true, copied: sourceItems.length });
+    return c.json({ ok: true, copied: sourceRows.length });
   });
 
   app.post('/api/admin/import-json-url', async (c) => {
@@ -806,17 +1046,19 @@ export const createApiApp = () => {
   // ---------- 备份与恢复 ----------
 
   app.get('/api/admin/export', async (c) => {
-    const [lines, directions, stations] = await Promise.all([
+    const [lines, directions, stations, sites] = await Promise.all([
       c.env.DB.prepare('SELECT * FROM lines ORDER BY sort_order ASC').all<LineRow>(),
       c.env.DB.prepare('SELECT * FROM directions ORDER BY sort_order ASC').all<DirectionRow>(),
       c.env.DB.prepare('SELECT * FROM station_items ORDER BY sort_order ASC').all<StationRow>(),
+      c.env.DB.prepare('SELECT * FROM sites ORDER BY name_zh ASC').all<SiteRow>(),
     ]);
     c.header('Content-Disposition', 'attachment; filename="gzmtr-broadcast-backup.json"');
     return c.json({
-      formatVersion: 1,
+      formatVersion: 2,
       exportedAt: new Date().toISOString(),
       lines: (lines.results || []).map(mapLine),
       directions: (directions.results || []).map(mapDirection),
+      sites: (sites.results || []).map(mapSite),
       stations: (stations.results || []).map((row) => ({
         id: row.id,
         directionId: row.direction_id,
@@ -826,6 +1068,7 @@ export const createApiApp = () => {
         audioUrl: row.audio_url,
         arrivedAudioUrl: row.arrived_audio_url,
         sortOrder: row.sort_order,
+        siteId: row.site_id,
       })),
     });
   });
@@ -836,19 +1079,23 @@ export const createApiApp = () => {
       formatVersion?: unknown;
       lines?: unknown;
       directions?: unknown;
+      sites?: unknown;
       stations?: unknown;
     };
     if (
       !Array.isArray(record?.lines) ||
       !Array.isArray(record?.directions) ||
-      !Array.isArray(record?.stations)
+      !Array.isArray(record?.stations) ||
+      (record.sites !== undefined && !Array.isArray(record.sites))
     ) {
       throw new ValidationError('备份文件格式不正确');
     }
+    const siteList = Array.isArray(record.sites) ? record.sites : null;
     if (
       record.lines.length > 500 ||
       record.directions.length > 2000 ||
-      record.stations.length > 20000
+      record.stations.length > 20000 ||
+      (siteList && siteList.length > 10000)
     ) {
       throw new ValidationError('备份数据超出单次恢复上限');
     }
@@ -875,6 +1122,20 @@ export const createApiApp = () => {
       return { id, input };
     });
 
+    const siteIds = new Set<string>();
+    const siteKeys = new Set<string>();
+    const validSites = (siteList || []).map((item) => {
+      const id = (item as { id?: unknown })?.id;
+      if (typeof id !== 'string' || !isValidId(id) || siteIds.has(id)) {
+        throw new ValidationError('备份中存在无效或重复的站点 ID');
+      }
+      const input = validateSiteInput(item);
+      if (siteKeys.has(input.nameKey)) throw new ValidationError('备份中存在重复的站点名称');
+      siteIds.add(id);
+      siteKeys.add(input.nameKey);
+      return { id, input };
+    });
+
     const stationIds = new Set<string>();
     const validStations = record.stations.map((item) => {
       const row = item as { id?: unknown; directionId?: unknown };
@@ -885,17 +1146,38 @@ export const createApiApp = () => {
       const directionId = typeof row.directionId === 'string' ? row.directionId : '';
       if (!directionIds.has(directionId))
         throw new ValidationError('备份中的车站关联了不存在的方向');
+      const rawItem = item as Record<string, unknown>;
+      const hasSiteField = 'siteId' in rawItem || 'site_id' in rawItem;
+      const siteMode: string | null | undefined = hasSiteField ? (input.siteId ?? null) : undefined;
+      if (typeof siteMode === 'string' && !siteIds.has(siteMode)) {
+        throw new ValidationError('备份中的车站关联了未列出的站点');
+      }
       stationIds.add(row.id);
-      return { id: row.id, directionId, input };
+      return { id: row.id, directionId, input, siteMode };
     });
 
     await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM station_items'),
+      c.env.DB.prepare('DELETE FROM sites'),
       c.env.DB.prepare('DELETE FROM directions'),
       c.env.DB.prepare('DELETE FROM lines'),
     ]);
 
     const now = new Date().toISOString();
+    const siteStatements = validSites.map(({ id, input }) =>
+      c.env.DB.prepare(
+        `INSERT INTO sites (id, name_zh, name_en, name_key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).bind(id, input.nameZh, input.nameEn, input.nameKey, now, now),
+    );
+    await runInChunks(c.env.DB, siteStatements, 50);
+
+    // 旧版备份或未携带 siteId 的条目在此处按站名补建/匹配站点
+    const resolvedSiteIds = await resolveStationSiteIds(
+      c.env.DB,
+      validStations.map(({ input, siteMode }) => ({ title: input.title, siteId: siteMode })),
+    );
+
     const lineStatements = validLines.map(({ id, input }) =>
       c.env.DB.prepare(
         `INSERT INTO lines (id, category, num, emblem, unit, tile_en, name_zh, name_en, color, text_color, path, status, sort_order, enabled, created_at, updated_at)
@@ -939,8 +1221,8 @@ export const createApiApp = () => {
     );
     const stationStatements = validStations.map(({ id, directionId, input }, index) =>
       c.env.DB.prepare(
-        `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO station_items (id, direction_id, title, subtitle, destination, audio_url, arrived_audio_url, sort_order, site_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         id,
         directionId,
@@ -950,6 +1232,7 @@ export const createApiApp = () => {
         input.audioUrl,
         input.arrivedAudioUrl,
         input.sortOrder ?? index,
+        resolvedSiteIds[index] ?? null,
         now,
         now,
       ),
@@ -959,6 +1242,9 @@ export const createApiApp = () => {
     await runInChunks(c.env.DB, directionStatements, 50);
     await runInChunks(c.env.DB, stationStatements, 50);
     await bumpCatalogVersion(c.env.DB);
+    const siteCountRow = await c.env.DB.prepare('SELECT COUNT(*) AS count FROM sites').first<{
+      count: number;
+    }>();
 
     return c.json({
       ok: true,
@@ -966,6 +1252,7 @@ export const createApiApp = () => {
         lines: validLines.length,
         directions: validDirections.length,
         stations: validStations.length,
+        sites: siteCountRow?.count || 0,
       },
     });
   });

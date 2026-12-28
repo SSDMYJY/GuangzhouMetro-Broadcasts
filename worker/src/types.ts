@@ -49,8 +49,36 @@ export interface StationRow {
   audio_url: string;
   arrived_audio_url: string;
   sort_order: number;
+  site_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SiteRow {
+  id: string;
+  name_zh: string;
+  name_en: string;
+  name_key: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SiteLineSummary {
+  id: string;
+  nameZh: string;
+  num: string;
+  color: string;
+  category: 'metro' | 'intercity';
+}
+
+export interface SiteDTO {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  itemCount?: number;
+  lines?: SiteLineSummary[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LineDTO {
@@ -91,4 +119,5 @@ export interface NormalizedStationInput {
   audioUrl: string;
   arrivedAudioUrl: string;
   sortOrder: number;
+  siteId?: string | null;
 }

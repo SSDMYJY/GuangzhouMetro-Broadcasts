@@ -63,7 +63,7 @@
 ### 目录职责
 
 - `src/components/`：公共展示组件（导航、标题区、方向卡、车站卡、线路图等）。
-- `src/pages/index/`：首页；`src/pages/admin/`：`/admin` 后台（`AdminRoot.vue` 登录门与样式入口，`AdminLayout.vue` 布局与共享状态，五个面板在 `panels/` 下）。
+- `src/pages/index/`：首页；`src/pages/admin/`：`/admin` 后台（`AdminRoot.vue` 登录门与样式入口，`AdminLayout.vue` 布局与共享状态，六个面板在 `panels/` 下）。
 - `src/pages/line-detail.vue`：**所有线路页共用的通用页面**，按 `route.path` 匹配线路并渲染方向卡片。
 - `src/api/`：`http.js`（带超时与 `ApiError` 的基础请求）、`catalog-api.js`（公开目录/车站）、`admin-api.js`（后台接口与 Token 会话管理）。
 - `src/composables/`：`useCatalog.js`（共享目录状态）、`useStationResource.js`（车站列表加载）、`useAudioPlayer.js`（音频播放）。
@@ -157,7 +157,7 @@
 │  ├─ composables/                 # useCatalog / useStationResource / useAudioPlayer
 │  ├─ data/                        # home-lines.js、initial-directions.js 初始快照
 │  ├─ pages/
-│  │  ├─ admin/                    # /admin 后台（AdminRoot/AdminLayout/panels/admin.css）
+│  │  ├─ admin/                    # /admin 后台（AdminRoot/AdminLayout/panels/admin.css，六个面板）
 │  │  ├─ index/                    # 首页（HomeLineCard.vue 为色块基准）
 │  │  ├─ line-detail.vue           # 通用线路方向列表页
 │  │  └─ station-list*.vue         # 车站列表页

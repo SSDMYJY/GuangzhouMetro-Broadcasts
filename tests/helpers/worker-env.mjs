@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import { Miniflare } from 'miniflare';
 
-export const createTestWorkerEnv = async ({ adminPassword = 'test-admin-password' } = {}) => {
+export const createTestWorkerEnv = async ({
+  adminPassword = 'test-admin-password',
+  onBeforeMigration,
+} = {}) => {
   const mf = new Miniflare({
     workers: [
       {
@@ -24,17 +27,23 @@ export const createTestWorkerEnv = async ({ adminPassword = 'test-admin-password
   });
 
   const db = await mf.getD1Database('DB', 'test-worker');
-  const migrationSql = fs.readFileSync(
-    new URL('../../worker/migrations/0001_init.sql', import.meta.url),
-    'utf8',
-  );
-  const cleanedSql = migrationSql.replace(/--.*$/gm, '');
-  const migrationStatements = cleanedSql
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter(Boolean)
-    .map((statement) => db.prepare(statement));
-  if (migrationStatements.length) await db.batch(migrationStatements);
+  const migrationsDir = new URL('../../worker/migrations/', import.meta.url);
+  const migrationFiles = fs
+    .readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+
+  for (const file of migrationFiles) {
+    if (onBeforeMigration) await onBeforeMigration(file, db);
+    const migrationSql = fs.readFileSync(new URL(file, migrationsDir), 'utf8');
+    const cleanedSql = migrationSql.replace(/--.*$/gm, '');
+    const migrationStatements = cleanedSql
+      .split(';')
+      .map((statement) => statement.trim())
+      .filter(Boolean)
+      .map((statement) => db.prepare(statement));
+    if (migrationStatements.length) await db.batch(migrationStatements);
+  }
 
   const assetsCalls = [];
   const env = {

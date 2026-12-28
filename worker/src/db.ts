@@ -1,5 +1,14 @@
-import type { DirectionDTO, DirectionRow, LineDTO, LineRow, StationRow } from './types';
-import { parseDestinations } from './validation';
+import type {
+  DirectionDTO,
+  DirectionRow,
+  LineDTO,
+  LineRow,
+  SiteDTO,
+  SiteLineSummary,
+  SiteRow,
+  StationRow,
+} from './types';
+import { ValidationError, normalizeSiteNameKey, parseDestinations } from './validation';
 
 export const mapLine = (row: LineRow): LineDTO => ({
   id: row.id,
@@ -31,11 +40,20 @@ export const mapDirection = (row: DirectionRow): DirectionDTO => ({
   enabled: Boolean(row.enabled),
 });
 
+export const mapSite = (row: SiteRow): SiteDTO => ({
+  id: row.id,
+  nameZh: row.name_zh,
+  nameEn: row.name_en || '',
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
 export const serializeStationItem = (row: StationRow, styleType: string) => ({
   id: row.id,
   title: row.title,
   subtitle: row.subtitle || '',
   destination: parseDestinations(row.destination),
+  siteId: row.site_id ?? null,
   src:
     styleType === 'intercity'
       ? {
@@ -85,16 +103,18 @@ export const getPublicCatalog = async (db: D1Database) => {
 };
 
 export const getAdminCatalog = async (db: D1Database) => {
-  const [lineResult, directionResult, stationCountResult, version] = await Promise.all([
-    db.prepare('SELECT * FROM lines ORDER BY sort_order ASC, name_zh ASC').all<LineRow>(),
-    db
-      .prepare('SELECT * FROM directions ORDER BY sort_order ASC, created_at ASC')
-      .all<DirectionRow>(),
-    db
-      .prepare('SELECT direction_id, COUNT(*) AS count FROM station_items GROUP BY direction_id')
-      .all<{ direction_id: string; count: number }>(),
-    getCatalogVersion(db),
-  ]);
+  const [lineResult, directionResult, stationCountResult, siteCountResult, version] =
+    await Promise.all([
+      db.prepare('SELECT * FROM lines ORDER BY sort_order ASC, name_zh ASC').all<LineRow>(),
+      db
+        .prepare('SELECT * FROM directions ORDER BY sort_order ASC, created_at ASC')
+        .all<DirectionRow>(),
+      db
+        .prepare('SELECT direction_id, COUNT(*) AS count FROM station_items GROUP BY direction_id')
+        .all<{ direction_id: string; count: number }>(),
+      db.prepare('SELECT COUNT(*) AS count FROM sites').first<{ count: number }>(),
+      getCatalogVersion(db),
+    ]);
 
   const stationCounts: Record<string, number> = {};
   for (const row of stationCountResult.results || []) {
@@ -123,6 +143,7 @@ export const getAdminCatalog = async (db: D1Database) => {
       lines: lines.length,
       directions: directions.length,
       stations: totalStations,
+      sites: siteCountResult?.count ?? 0,
     },
   };
 };
@@ -132,3 +153,138 @@ export const getLineById = async (db: D1Database, id: string) =>
 
 export const getDirectionById = async (db: D1Database, id: string) =>
   db.prepare('SELECT * FROM directions WHERE id = ?').bind(id).first<DirectionRow>();
+
+export const getSiteById = async (db: D1Database, id: string) =>
+  db.prepare('SELECT * FROM sites WHERE id = ?').bind(id).first<SiteRow>();
+
+export const getSiteNameMap = async (db: D1Database) => {
+  const result = await db
+    .prepare('SELECT id, name_zh FROM sites')
+    .all<{ id: string; name_zh: string }>();
+  return new Map((result.results || []).map((row) => [row.id, row.name_zh]));
+};
+
+const runStatements = async (db: D1Database, statements: D1PreparedStatement[], size = 80) => {
+  for (let i = 0; i < statements.length; i += size) {
+    await db.batch(statements.slice(i, i + size));
+  }
+};
+
+export const ensureSitesForNames = async (
+  db: D1Database,
+  names: string[],
+): Promise<Map<string, string>> => {
+  const namesByKey = new Map<string, string>();
+  for (const rawName of names) {
+    const displayName = String(rawName || '').trim();
+    const key = normalizeSiteNameKey(displayName);
+    if (key && !namesByKey.has(key)) namesByKey.set(key, displayName);
+  }
+  if (!namesByKey.size) return new Map();
+
+  const readExistingMap = async () => {
+    const result = await db
+      .prepare('SELECT id, name_key FROM sites')
+      .all<{ id: string; name_key: string }>();
+    return new Map((result.results || []).map((row) => [row.name_key, row.id]));
+  };
+
+  const existing = await readExistingMap();
+  const missing = [...namesByKey.entries()].filter(([key]) => !existing.has(key));
+  if (missing.length) {
+    const now = new Date().toISOString();
+    const statements = missing.map(([key, nameZh]) =>
+      db
+        .prepare(
+          `INSERT INTO sites (id, name_zh, name_en, name_key, created_at, updated_at)
+           VALUES (?, ?, '', ?, ?, ?) ON CONFLICT(name_key) DO NOTHING`,
+        )
+        .bind(crypto.randomUUID().replace(/-/g, '').slice(0, 24), nameZh, key, now, now),
+    );
+    await runStatements(db, statements);
+  }
+
+  const resolved = await readExistingMap();
+  const output = new Map<string, string>();
+  for (const key of namesByKey.keys()) {
+    const id = resolved.get(key);
+    if (id) output.set(key, id);
+  }
+  return output;
+};
+
+// siteId === undefined：按站名自动匹配/创建；null：不关联；字符串：绑定指定站点
+export const resolveStationSiteIds = async (
+  db: D1Database,
+  items: Array<{ title: string; siteId?: string | null }>,
+): Promise<Array<string | null>> => {
+  const explicitIds = new Set<string>();
+  for (const item of items) {
+    if (typeof item.siteId === 'string') explicitIds.add(item.siteId);
+  }
+  if (explicitIds.size) {
+    const result = await db.prepare('SELECT id FROM sites').all<{ id: string }>();
+    const existingIds = new Set((result.results || []).map((row) => row.id));
+    for (const id of explicitIds) {
+      if (!existingIds.has(id)) throw new ValidationError('指定的关联站点不存在或已被删除');
+    }
+  }
+
+  const autoNames = items.filter((item) => item.siteId === undefined).map((item) => item.title);
+  const autoMap = await ensureSitesForNames(db, autoNames);
+
+  return items.map((item) => {
+    if (item.siteId === undefined) return autoMap.get(normalizeSiteNameKey(item.title)) ?? null;
+    return item.siteId ?? null;
+  });
+};
+
+export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
+  const [siteResult, countResult, lineResult] = await Promise.all([
+    db.prepare('SELECT * FROM sites ORDER BY name_zh ASC, id ASC').all<SiteRow>(),
+    db
+      .prepare(
+        'SELECT site_id, COUNT(*) AS count FROM station_items WHERE site_id IS NOT NULL GROUP BY site_id',
+      )
+      .all<{ site_id: string; count: number }>(),
+    db
+      .prepare(
+        `SELECT si.site_id AS site_id, l.id AS id, l.name_zh AS name_zh, l.num AS num,
+                l.color AS color, l.category AS category, MIN(l.sort_order) AS line_order
+         FROM station_items si
+         INNER JOIN directions d ON d.id = si.direction_id
+         INNER JOIN lines l ON l.id = d.line_id
+         WHERE si.site_id IS NOT NULL
+         GROUP BY si.site_id, l.id
+         ORDER BY si.site_id ASC, line_order ASC, l.name_zh ASC`,
+      )
+      .all<{
+        site_id: string;
+        id: string;
+        name_zh: string;
+        num: string;
+        color: string;
+        category: string;
+      }>(),
+  ]);
+
+  const counts = new Map((countResult.results || []).map((row) => [row.site_id, row.count]));
+  const linesBySite = new Map<string, SiteLineSummary[]>();
+  for (const row of lineResult.results || []) {
+    const list = linesBySite.get(row.site_id) || [];
+    list.push({
+      id: row.id,
+      nameZh: row.name_zh,
+      num: row.num,
+      color: row.color,
+      category: row.category === 'intercity' ? 'intercity' : 'metro',
+    });
+    linesBySite.set(row.site_id, list);
+  }
+
+  return (siteResult.results || []).map((row) => ({
+    ...mapSite(row),
+    itemCount: counts.get(row.id) || 0,
+    lines: linesBySite.get(row.id) || [],
+  }));
+};

@@ -64,15 +64,21 @@
             批量粘贴 / JSON 文件
           </button>
         </div>
-        <button
-          type="button"
-          class="adm-btn adm-btn--sm"
-          :disabled="loadingItems || saving"
-          @click="loadItems"
-        >
-          <AdminIcon name="refresh" />
-          重新加载
-        </button>
+        <div class="adm-toolbar__group">
+          <button type="button" class="adm-btn adm-btn--sm" @click="$emit('manage-sites')">
+            <AdminIcon name="pin" />
+            站点管理
+          </button>
+          <button
+            type="button"
+            class="adm-btn adm-btn--sm"
+            :disabled="loadingItems || saving"
+            @click="loadItems"
+          >
+            <AdminIcon name="refresh" />
+            重新加载
+          </button>
+        </div>
       </div>
 
       <div v-if="dirty" class="adm-alert adm-alert--warn">
@@ -90,6 +96,7 @@
               <th style="width: 96px">顺序</th>
               <th style="min-width: 120px">中文站名</th>
               <th style="min-width: 140px">英文站名</th>
+              <th style="min-width: 200px">关联站点（换乘）</th>
               <th style="min-width: 180px">过滤关键词 destination</th>
               <th :style="{ minWidth: isIntercityStyle ? '440px' : '280px' }">音频链接（URL）</th>
               <th style="width: 120px">试听 / 删除</th>
@@ -97,12 +104,12 @@
           </thead>
           <tbody>
             <tr v-if="loadingItems">
-              <td colspan="6" style="text-align: center; padding: 30px; color: #64748b">
+              <td colspan="7" style="text-align: center; padding: 30px; color: #64748b">
                 正在加载车站…
               </td>
             </tr>
             <tr v-else-if="!items.length">
-              <td colspan="6" style="text-align: center; padding: 30px; color: #64748b">
+              <td colspan="7" style="text-align: center; padding: 30px; color: #64748b">
                 当前方向还没有车站记录，可点击「添加车站」逐条录入，或使用上方「从 JSON URL
                 导入」批量导入。
               </td>
@@ -156,6 +163,27 @@
                     placeholder="如：Airport North"
                     @input="dirty = true"
                   />
+                </td>
+                <td>
+                  <select
+                    class="adm-select site-bind-select"
+                    :value="rowSiteSelectValue(row)"
+                    aria-label="关联全局站点"
+                    @change="onRowSiteChange(row, $event.target.value)"
+                  >
+                    <option :value="SITE_AUTO">自动匹配 / 创建</option>
+                    <option :value="SITE_NONE">不关联</option>
+                    <option v-for="site in sites" :key="site.id" :value="site.id">
+                      {{ site.nameZh
+                      }}{{ site.lines?.length ? `（${site.lines.length} 条线）` : '' }}
+                    </option>
+                  </select>
+                  <div v-if="row.siteId && row.siteName" class="site-bind-hint">
+                    当前：{{ row.siteName }}
+                  </div>
+                  <div v-else-if="row.siteId === undefined" class="site-bind-hint">
+                    保存时按站名自动归并
+                  </div>
                 </td>
                 <td>
                   <input
@@ -472,8 +500,12 @@ const props = defineProps({
   preferredDirectionId: { type: String, default: '' },
 });
 
-const emit = defineEmits(['notify', 'refresh']);
+const emit = defineEmits(['notify', 'refresh', 'manage-sites']);
 
+const SITE_AUTO = '__auto__';
+const SITE_NONE = '__none__';
+
+const sites = ref([]);
 const selectedLineId = ref('');
 const selectedDirectionId = ref('');
 const items = ref([]);
@@ -541,7 +573,37 @@ const toRow = (raw) => {
     destinationText: dest,
     audioUrl: approach || '',
     arrivedAudioUrl: arrived || '',
+    siteId: raw.siteId === undefined ? undefined : raw.siteId || null,
+    siteName: raw.siteName || '',
   };
+};
+
+const loadSites = async () => {
+  try {
+    const data = await adminApi.getSites();
+    sites.value = data.items || [];
+  } catch {
+    // 站点下拉加载失败不阻塞报站表格编辑，保存时会由服务端自动匹配
+  }
+};
+
+const rowSiteSelectValue = (row) => {
+  if (row.siteId === undefined) return SITE_AUTO;
+  return row.siteId || SITE_NONE;
+};
+
+const onRowSiteChange = (row, value) => {
+  if (value === SITE_AUTO) {
+    row.siteId = undefined;
+    row.siteName = '';
+  } else if (value === SITE_NONE) {
+    row.siteId = null;
+    row.siteName = '';
+  } else {
+    row.siteId = value;
+    row.siteName = sites.value.find((site) => site.id === value)?.nameZh || '';
+  }
+  dirty.value = true;
 };
 
 const loadItems = async () => {
@@ -624,6 +686,8 @@ const addBlankRow = () => {
     destinationText: '',
     audioUrl: '',
     arrivedAudioUrl: '',
+    siteId: undefined,
+    siteName: '',
   });
   dirty.value = true;
 };
@@ -673,24 +737,30 @@ const saveBatch = async () => {
     }
   }
 
-  const payload = items.value.map((row) => ({
-    id: row.id,
-    title: row.title.trim(),
-    subtitle: row.subtitle.trim(),
-    destination: row.destinationText
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean),
-    audioUrl: row.audioUrl.trim(),
-    arrivedAudioUrl: row.arrivedAudioUrl.trim(),
-  }));
+  const payload = items.value.map((row) => {
+    const item = {
+      id: row.id,
+      title: row.title.trim(),
+      subtitle: row.subtitle.trim(),
+      destination: row.destinationText
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean),
+      audioUrl: row.audioUrl.trim(),
+      arrivedAudioUrl: row.arrivedAudioUrl.trim(),
+    };
+    // 自动模式下不带 siteId，由服务端按中文站名匹配或创建全局站点
+    if (row.siteId !== undefined) item.siteId = row.siteId;
+    return item;
+  });
 
   saving.value = true;
   try {
     const data = await adminApi.saveStationsBatch(selectedDirectionId.value, payload);
     items.value = (data.items || []).map(toRow);
     dirty.value = false;
-    emit('notify', `已保存 ${data.items.length} 条车站记录`);
+    emit('notify', `已保存 ${data.items.length} 条车站记录并更新全局站点关联`);
+    await loadSites();
     await emit('refresh');
   } catch (error) {
     errorMessage.value = error?.message || '保存失败';
@@ -842,6 +912,7 @@ const handleBeforeUnload = (event) => {
 };
 
 onMounted(() => {
+  loadSites();
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', handleBeforeUnload);
   }
@@ -884,6 +955,17 @@ onUnmounted(() => {
   font-size: 0.8rem;
   color: #475569;
   flex-shrink: 0;
+}
+
+.site-bind-select {
+  min-height: 36px;
+  font-size: 0.85rem;
+}
+
+.site-bind-hint {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: #64748b;
 }
 
 .audio-warn {

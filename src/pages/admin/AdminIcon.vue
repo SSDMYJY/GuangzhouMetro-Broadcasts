@@ -54,6 +54,10 @@
     <template v-else-if="name === 'home'">
       <path d="M3 11l9-8 9 8M5 10v10h14V10" />
     </template>
+    <template v-else-if="name === 'pin'">
+      <path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 1116 0z" />
+      <circle cx="12" cy="10" r="2.8" />
+    </template>
     <path v-else d="M9 6l6 6-6 6" />
   </svg>
 </template>

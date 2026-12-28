@@ -79,6 +79,14 @@
           :preferred-direction-id="preferredDirectionId"
           @notify="showToast"
           @refresh="onDataChanged"
+          @manage-sites="switchTab('sites')"
+        />
+        <SitesPanel
+          v-else-if="activeTab === 'sites'"
+          :catalog="catalog"
+          @notify="showToast"
+          @refresh="onDataChanged"
+          @manage-direction="openStations"
         />
         <BackupPanel
           v-else-if="activeTab === 'backup'"
@@ -97,6 +105,7 @@ import OverviewPanel from './panels/OverviewPanel.vue';
 import LinesPanel from './panels/LinesPanel.vue';
 import DirectionsPanel from './panels/DirectionsPanel.vue';
 import StationsPanel from './panels/StationsPanel.vue';
+import SitesPanel from './panels/SitesPanel.vue';
 import BackupPanel from './panels/BackupPanel.vue';
 import { adminApi } from '@/api/admin-api';
 import { useCatalog } from '@/composables/useCatalog';
@@ -108,6 +117,7 @@ const tabs = [
   { key: 'lines', label: '线路管理', icon: 'edit' },
   { key: 'directions', label: '方向管理', icon: 'copy' },
   { key: 'stations', label: '车站与音频', icon: 'play' },
+  { key: 'sites', label: '站点管理', icon: 'pin' },
   { key: 'backup', label: '备份与恢复', icon: 'download' },
 ];
 
@@ -116,7 +126,7 @@ const preferredDirectionId = ref('');
 const catalog = ref({
   lines: [],
   directions: [],
-  summary: { lines: 0, directions: 0, stations: 0 },
+  summary: { lines: 0, directions: 0, stations: 0, sites: 0 },
 });
 const loading = ref(false);
 const loadError = ref('');

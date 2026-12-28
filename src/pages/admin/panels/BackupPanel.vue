@@ -3,7 +3,7 @@
     <section class="adm-card backup-card">
       <h2 class="adm-card__title">导出全量备份</h2>
       <p class="adm-muted">
-        导出当前数据库中的全部线路、方向与车站报站配置为单个 JSON
+        导出当前数据库中的全部线路、方向、全局站点与车站报站配置（含站点换乘关联）为单个 JSON
         文件，建议在大批量修改前先备份一次。
       </p>
       <div style="margin-top: 16px">
@@ -24,7 +24,7 @@
       <div class="adm-alert adm-alert--warn">
         <AdminIcon name="warning" />
         <span
-          >恢复会用备份文件中的内容整体替换现有的线路、方向与车站数据（不影响后台登录密码）。</span
+          >恢复会用备份文件中的内容整体替换现有的线路、方向、全局站点与车站数据（不影响后台登录密码；旧版无站点列表的备份会自动补建站点关联）。</span
         >
       </div>
 
@@ -45,7 +45,9 @@
         <span>
           备份摘要：线路 <strong>{{ preview.lines }}</strong> 条、方向
           <strong>{{ preview.directions }}</strong> 个、车站记录
-          <strong>{{ preview.stations }}</strong> 条（导出时间：{{ preview.exportedAt || '未知' }}）
+          <strong>{{ preview.stations }}</strong> 条<template v-if="preview.sites !== null"
+            >、全局站点 <strong>{{ preview.sites }}</strong> 个</template
+          >（导出时间：{{ preview.exportedAt || '未知' }}）
         </span>
       </div>
 
@@ -127,6 +129,7 @@ const parseBackup = (text) => {
       lines: data.lines.length,
       directions: data.directions.length,
       stations: data.stations.length,
+      sites: Array.isArray(data.sites) ? data.sites.length : null,
       exportedAt: data.exportedAt,
     },
   };

@@ -31,7 +31,7 @@
             <span class="step-num">3</span>
             <span>
               <strong>录入车站与音频链接</strong>
-              <small>可逐站添加、在线试听，或从旧 JSON 地址一键导入</small>
+              <small>逐站添加或批量导入音频，保存时按中文站名自动创建并关联全局站点</small>
             </span>
           </button>
         </div>
@@ -69,7 +69,7 @@ const props = defineProps({
     default: () => ({
       lines: [],
       directions: [],
-      summary: { lines: 0, directions: 0, stations: 0 },
+      summary: { lines: 0, directions: 0, stations: 0, sites: 0 },
     }),
   },
   loading: { type: Boolean, default: false },
@@ -95,7 +95,12 @@ const statCards = computed(() => [
   {
     label: '车站报站条目',
     value: props.catalog.summary?.stations ?? 0,
-    hint: '按方向管理的站点与音频链接',
+    hint: '按方向管理的站点与音频链接，可手动改绑站点',
+  },
+  {
+    label: '全局站点',
+    value: props.catalog.summary?.sites ?? 0,
+    hint: '跨线路识别同一物理车站，为线路图换乘做准备',
   },
 ]);
 </script>
@@ -103,9 +108,15 @@ const statCards = computed(() => [
 <style lang="scss" scoped>
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 20px;
+}
+
+@media (max-width: 1200px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .stat-card__label {

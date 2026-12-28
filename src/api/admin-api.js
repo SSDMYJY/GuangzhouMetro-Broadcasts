@@ -104,6 +104,30 @@ export const adminApi = {
     }),
   deleteDirection: (id) =>
     adminRequest(`/api/admin/directions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getSites: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.keyword) query.set('keyword', params.keyword);
+    if (params.lineId) query.set('lineId', params.lineId);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return adminRequest(`/api/admin/sites${suffix}`);
+  },
+  createSite: (payload) => adminRequest('/api/admin/sites', { method: 'POST', body: payload }),
+  getSite: (id) => adminRequest(`/api/admin/sites/${encodeURIComponent(id)}`),
+  updateSite: (id, payload) =>
+    adminRequest(`/api/admin/sites/${encodeURIComponent(id)}`, { method: 'PUT', body: payload }),
+  deleteSite: (id) =>
+    adminRequest(`/api/admin/sites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  mergeSite: (id, targetSiteId) =>
+    adminRequest(`/api/admin/sites/${encodeURIComponent(id)}/merge`, {
+      method: 'POST',
+      body: { targetSiteId },
+    }),
+  syncSites: () => adminRequest('/api/admin/sites/sync', { method: 'POST' }),
+  updateStationItemSite: (itemId, siteId) =>
+    adminRequest(`/api/admin/station-items/${encodeURIComponent(itemId)}/site`, {
+      method: 'PUT',
+      body: { siteId },
+    }),
   getStations: (directionId) =>
     adminRequest(`/api/admin/directions/${encodeURIComponent(directionId)}/stations`),
   saveStationsBatch: (directionId, items) =>
