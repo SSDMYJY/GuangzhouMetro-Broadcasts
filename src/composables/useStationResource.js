@@ -1,11 +1,29 @@
-import { ref } from 'vue';
+import { getCurrentInstance, inject, ref } from 'vue';
 import { fetchStationResource } from '@/utils/station-resource';
 import { fetchPublicDirectionStations } from '@/api/catalog-api';
 
+export const STATIONS_INJECTION_KEY = Symbol('gzmtr-initial-stations');
+
 export function useStationResource() {
-  const stationRes = ref([]);
+  const initialPayload = getCurrentInstance() ? inject(STATIONS_INJECTION_KEY, null) : null;
+  const hasPrefetched = Boolean(initialPayload && initialPayload.directionId);
+  const stationRes = ref(hasPrefetched ? initialPayload.items || [] : []);
   const loading = ref(false);
-  const errorMessage = ref('');
+  const errorMessage = ref(
+    hasPrefetched && !(initialPayload.items || []).length ? '当前方向暂未录入报站数据' : '',
+  );
+  let prefetchedConsumed = false;
+
+  // 若服务端已为当前方向预取车站列表，首次（含 SSR 与水合）直接复用，跳过重复请求。
+  const tryUseInitialStations = (directionId) => {
+    if (!hasPrefetched || prefetchedConsumed || !directionId) return null;
+    if (initialPayload.directionId !== directionId) return null;
+    prefetchedConsumed = true;
+    stationRes.value = initialPayload.items || [];
+    errorMessage.value = stationRes.value.length ? '' : '当前方向暂未录入报站数据';
+    loading.value = false;
+    return initialPayload.direction || { styleType: '' };
+  };
 
   const loadStations = async (url, keywords = null) => {
     loading.value = true;
@@ -45,5 +63,12 @@ export function useStationResource() {
     return null;
   };
 
-  return { stationRes, loading, errorMessage, loadStations, loadDirectionStations };
+  return {
+    stationRes,
+    loading,
+    errorMessage,
+    loadStations,
+    loadDirectionStations,
+    tryUseInitialStations,
+  };
 }

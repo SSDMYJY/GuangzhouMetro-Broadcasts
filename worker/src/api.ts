@@ -108,7 +108,11 @@ const fetchStationsPayload = async (db: D1Database, direction: DirectionRow) => 
   return (result.results || []).map((row) => serializeStationItem(row, direction.style_type));
 };
 
-const fetchProtectedStationsPayload = async (env: Env, direction: DirectionRow) => {
+const fetchProtectedStationsPayload = async (
+  env: Env,
+  direction: DirectionRow,
+  keywords: string[] = [],
+) => {
   const result = await env.DB.prepare(
     'SELECT * FROM station_items WHERE direction_id = ? ORDER BY sort_order ASC, created_at ASC',
   )
@@ -116,7 +120,7 @@ const fetchProtectedStationsPayload = async (env: Env, direction: DirectionRow) 
     .all<StationRow>();
 
   const isIntercity = direction.style_type === 'intercity';
-  return Promise.all(
+  const items = await Promise.all(
     (result.results || []).map(async (row) => {
       const approach = row.audio_url ? await createAudioPlaybackPath(env, row.id, 'approach') : '';
       const hasArrivedSource = Boolean(row.arrived_audio_url || row.audio_url);
@@ -134,6 +138,24 @@ const fetchProtectedStationsPayload = async (env: Env, direction: DirectionRow) 
       };
     }),
   );
+
+  if (!keywords.length) return items;
+  return items.filter((item) =>
+    keywords.some((keyword) => item.destination.some((dest) => dest.includes(keyword))),
+  );
+};
+
+export const getPublicDirectionStations = async (
+  env: Env,
+  directionId: string,
+  keywords: string[] = [],
+) => {
+  const direction = await env.DB.prepare('SELECT * FROM directions WHERE id = ? AND enabled = 1')
+    .bind(directionId)
+    .first<DirectionRow>();
+  if (!direction) return null;
+  const stationRes = await fetchProtectedStationsPayload(env, direction, keywords);
+  return { direction: mapDirection(direction), stationRes };
 };
 
 export const createApiApp = () => {
@@ -184,27 +206,16 @@ export const createApiApp = () => {
   });
 
   app.get('/api/public/directions/:id/stations', async (c) => {
-    const direction = await c.env.DB.prepare(
-      'SELECT * FROM directions WHERE id = ? AND enabled = 1',
-    )
-      .bind(c.req.param('id'))
-      .first<DirectionRow>();
-    if (!direction) return c.json({ error: '方向不存在或未启用' }, 404);
-
-    let stationRes = await fetchProtectedStationsPayload(c.env, direction);
     const keywords = [c.req.query('key1'), c.req.query('key2')]
       .filter((item): item is string => Boolean(item && item.trim()))
       .map((item) => item.trim());
-    if (keywords.length) {
-      stationRes = stationRes.filter((item) =>
-        keywords.some((keyword) => item.destination.some((dest) => dest.includes(keyword))),
-      );
-    }
+    const payload = await getPublicDirectionStations(c.env, c.req.param('id'), keywords);
+    if (!payload) return c.json({ error: '方向不存在或未启用' }, 404);
 
     // 响应内包含按时间加密的播放票据，不进入共享 CDN 缓存
     c.header('Cache-Control', 'no-store');
     c.header('X-Robots-Tag', 'noindex, nofollow');
-    return c.json({ direction: mapDirection(direction), stationRes });
+    return c.json(payload);
   });
 
   // 凭 AES-GCM 加密票据代理音频流：源 URL 仅保存在 D1，绝不下发给浏览器

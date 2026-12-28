@@ -18,24 +18,24 @@
 - Node 版本遵循 `package.json` 的 `engines`：`^22.18.0 || ^24.11.0 || >=26.0.0`；包管理器固定 `packageManager` 中的 pnpm（当前 pnpm 12）。不要混用 npm/yarn 或生成多余的 lock 文件。
 - 所有脚本通过 `pnpm` 调用，无需全局安装 `wrangler` 或 `vp`。
 
-| 命令                                          | 作用                                           | 备注                                            |
-| --------------------------------------------- | ---------------------------------------------- | ----------------------------------------------- |
-| `pnpm dev`                                    | 仅启动 Vite 开发服务器（5173）                 | 需另起 `pnpm dev:worker` 才有后端 API           |
-| `pnpm dev:worker`                             | 启动本地 `wrangler dev --local`（8787）        | 直接托管 `dist/`，启动前须先有构建产物          |
-| `pnpm dev:hmr`                                | 同时启动本地 Worker（8787）与 Vite HMR（5173） | 日常联调首选，`/api` 与 SEO 文件自动代理到 8787 |
-| `pnpm build`                                  | 生产构建前端到 `dist/`                         | `wrangler deploy` 前必须跑                      |
-| `pnpm check`                                  | 运行格式与 Oxlint 检查（`vp check`）           | 提交前必须通过                                  |
-| `pnpm fmt`                                    | 自动格式化（`vp fmt`）                         | 改完代码先跑它，再跑 `check`                    |
-| `pnpm test`                                   | 运行全部单元与 Worker 测试（`vp test run`）    | 包含真实 Miniflare D1 测试                      |
-| `pnpm db:migrate:local` / `db:migrate:remote` | 应用 D1 迁移到本地 / 远端                      | 远端操作需用户确认                              |
-| `pnpm seed:d1` / `seed:d1:remote`             | 导入初始线路与方向种子                         | 使用 `INSERT OR IGNORE`，不覆盖已有数据         |
-| `pnpm deploy:worker`                          | `vp build && wrangler deploy`                  | **线上发布命令，未确认禁止执行**                |
+| 命令                                          | 作用                                                  | 备注                                            |
+| --------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                    | 仅启动 Vite 开发服务器（5173）                        | 需另起 `pnpm dev:worker` 才有后端 API           |
+| `pnpm dev:worker`                             | 完整构建后启动本地 `wrangler dev --local`（8787）     | 用于查看真实 SSG/SSR 效果                       |
+| `pnpm dev:hmr`                                | 先完整构建再同时启动 Worker（8787）与 Vite（5173）    | 日常联调首选，5173 走 CSR HMR，代理 API 到 8787 |
+| `pnpm build`                                  | 构建客户端 `dist/`、SSG 片段与 `dist-worker/index.js` | `wrangler deploy` 前必须跑（脚本已串联）        |
+| `pnpm check`                                  | 运行格式与 Oxlint 检查（`vp check`）                  | 提交前必须通过                                  |
+| `pnpm fmt`                                    | 自动格式化（`vp fmt`）                                | 改完代码先跑它，再跑 `check`                    |
+| `pnpm test`                                   | 运行全部单元与 Worker 测试（`vp test run`）           | 包含真实 Miniflare D1 测试                      |
+| `pnpm db:migrate:local` / `db:migrate:remote` | 应用 D1 迁移到本地 / 远端                             | 远端操作需用户确认                              |
+| `pnpm seed:d1` / `seed:d1:remote`             | 导入初始线路与方向种子                                | 使用 `INSERT OR IGNORE`，不覆盖已有数据         |
+| `pnpm deploy:worker`                          | `node scripts/build-ssr.mjs && wrangler deploy`       | **线上发布命令，未确认禁止执行**                |
 
 ### Windows / Node 22+ 特别注意事项（已踩坑，必须遵守）
 
 - **禁止不带 `shell` 地直接 `spawn('pnpm.cmd', ...)`**：Node 22+ 会抛 `EINVAL`。脚本内需要拉起子进程时，统一用 `spawn(process.execPath, [<本地 CLI 入口绝对路径>, ...])`，参考 `scripts/dev-hmr.mjs` 和 `scripts/seed-d1.mjs`。
 - 新增带原生二进制的依赖（如 `workerd`、`esbuild`）后若报 `ERR_PNPM_IGNORED_BUILDS`，在 `pnpm-workspace.yaml` 的 `allowBuilds` 中加白名单；pnpm 12 不读取 `package.json` 的 `pnpm` 字段。
-- **本地 `wrangler dev` 正在运行时，不要直接跑会清空 `dist` 的 `pnpm build`**：Windows 下 `workerd` 持有 `dist` 目录句柄会导致 `ENOTEMPTY` / `EPERM` 失败。处理方式三选一：用 `pnpm dev:hmr` 在 5173 端口开发；或先停掉本地 `wrangler dev` 再构建；或用 `pnpm exec vp build --emptyOutDir=false` 不删除目录直接覆盖写入。
+- **本地 `wrangler dev` 正在运行时跑 `pnpm build`**：Windows 下 `workerd` 持有 `dist` 句柄会报 `ENOTEMPTY`/`EPERM`；`scripts/build-ssr.mjs` 已自动检测 8787 监听并在监听时改用 `emptyOutDir: false` 覆盖写入。也可手动先停本地 `wrangler dev` 再构建。
 
 ## 3. 代码风格与静态检查规则
 
@@ -84,11 +84,17 @@
 - 方向卡片跳车站列表用 `?direction=<directionId>`；车站页参数必须经过 `src/utils/station-params.js` 白名单过滤，禁止把任意用户输入拼进文件路径。
 - 路由 meta 约定：`showPageHeader`、`hidePublicHeader`、`noindex`。`/admin` 必须保持 `hidePublicHeader: true` 与 `noindex: true`，`PageHeader` 不应出现在首页和 `/admin`。
 
+### SSG + 动态 SSR 约定
+
+- **渲染分工**：构建期对 `/` 与初始已上线线路 `path` 预渲染片段到 `dist/_prerendered.json`；Worker 对无查询参数的命中路径直接组装 HTML（`X-Render-Mode: ssg`）。后台新建线路、带查询参数的车站页等由 Worker 实时 SSR（`X-Render-Mode: ssr`），渲染异常回退纯 CSR 壳（`csr-fallback`），禁止把渲染错误页面当成功结果写入构建产物。`/admin` 不走 SSR，只返回带 `noindex, nofollow` 的空壳。
+- **构建入口**：`wrangler.toml` 的 `main` 必须指向 `dist-worker/index.js`（由 `scripts/build-ssr.mjs` 用 Vite + `@vitejs/plugin-vue` 预编译，含 `codeSplitting: false` 单文件内联），不要改回直接指向含 `.vue` 引用的源码入口（wrangler esbuild 无法编译 `.vue`，且拆 chunk 会导致 `vue` 实例分裂、`inject` 失效）。
+- **状态隔离**：`useCatalog` 在 SSR 下通过 `createCatalogStore` + `CATALOG_INJECTION_KEY` 按请求 `provide/inject` 隔离，禁止在模块顶层直接改共享单例的 `ref`（会跨请求串数据）。车站 SSR 预取必须走 `getPublicDirectionStations`（与公开接口一致地包装加密音频票据），返回页必须带 `Cache-Control: private, no-store` 防止票据进 CDN 缓存；初始数据 JSON 通过 `<` 转义防 `</script>` 注入并放在 `#app` 外层相邻 `<script>` 中，避免水合节点不匹配。
+
 ## 6. Worker 与 D1 开发规范
 
 ### 代码分层（`worker/src/`）
 
-- `index.ts`：Worker 入口，分流 `/api/*`、动态 SEO 文件与 `env.ASSETS.fetch`，负责 `/admin` 的 `X-Robots-Tag` 与静态资源缓存头。
+- `index.ts`：Worker 入口，分流 `/api/*`、动态 SEO 文件、页面 SSG/SSR 与 `env.ASSETS.fetch`，负责 `/admin` 的 `X-Robots-Tag` 与静态资源缓存头。
 - `api.ts`：Hono 应用（`createApiApp`），包含公开接口与管理接口。**中间件注册顺序敏感**：`/api/admin/login` 与 `/api/admin/logout` 免 Token，其余 `/api/admin/*` 必须经认证中间件，调整路由顺序后用测试验证。
 - `auth.ts`：密码常量时间比较、64 位 hex Token 生成、SHA-256 哈希入库、会话有效期（7 天）与按 IP 登录失败限流。数据库绝不存明文 Token。
 - `validation.ts`：入参校验与 `ValidationError`（颜色 `#RRGGBB`、路径 `/metro/xxx` 或 `/intercity/xxx`、音频 URL 仅允许空字符串或 `http(s)://`）。服务端必须独立校验，不能只依赖前端表单校验。
@@ -125,7 +131,7 @@
 3. `pnpm test`（全部通过）
 4. `pnpm build`（确认 `dist/` 最新；若本地 8787 `wrangler dev` 正在运行，按第 2 节说明处理目录锁）
 
-涉及 Worker 接口、鉴权、D1 写入或静态托管分流的改动，除上述命令外，还应做一次本地 Worker 冒烟验证（启动 `pnpm dev:worker` 后用真实 HTTP 请求验证 `/api/public/*`、登录与管理接口、`/` 与 `/admin` 的 SPA 回退），验证完关闭自己启动的后台进程，不随意杀用户正在运行的进程。
+涉及 Worker 接口、鉴权、D1 写入或静态托管分流的改动，除上述命令外，还应做一次本地 Worker 冒烟验证（启动 `pnpm dev:worker` 后用真实 HTTP 请求验证 `/api/public/*`、登录与管理接口、`/` 与 `/admin` 的 HTML 输出），验证完关闭自己启动的后台进程，不随意杀用户正在运行的进程。
 
 ## 9. Git、改动边界与发布红线
 
@@ -157,8 +163,9 @@
 │  │  └─ station-list*.vue         # 车站列表页
 │  ├─ router/                      # 路由表、动态路由与旧链接重定向
 │  ├─ styles/main.scss             # 全局 SCSS 样式
-│  └─ utils/                       # env-config.js（apiUrl）、station-params.js 等
-├─ scripts/                        # dev-hmr.mjs、seed-d1.mjs
+│  ├─ utils/                       # env-config.js（apiUrl）、station-params.js 等
+│  └─ server/                      # entry-server.js（SSR 渲染、meta 注入、SSG 路由列表）
+├─ scripts/                        # build-ssr.mjs、dev-hmr.mjs、seed-d1.mjs
 ├─ tests/                          # 前端与 Worker 测试（helpers/worker-env.mjs 为 Miniflare 辅助）
 ├─ .github/workflows/              # deploy-cloudflare-worker.yml（CI 验证 + 手动部署）
 ├─ wrangler.toml                   # Worker、Assets 与 D1 绑定配置

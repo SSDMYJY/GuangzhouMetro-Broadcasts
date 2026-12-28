@@ -42,7 +42,9 @@ const fromBase64Url = (value: string): Uint8Array | null => {
     const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
     const binary = atob(padded);
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    if (toBase64Url(bytes) !== value) return null;
+    return bytes;
   } catch {
     return null;
   }

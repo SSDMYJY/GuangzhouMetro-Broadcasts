@@ -3,6 +3,7 @@
 广州/佛山地铁与城际报站在线试听站点。前端为 **Vue 3 + Vue Router** 单页应用，后端与存储**全部使用 Cloudflare Workers**：
 
 - **计算与静态托管**：同一个 Cloudflare Worker 同时承载后端 API（Hono）与前端 `dist/` 构建产物（Workers Static Assets，`not_found_handling = "single-page-application"`），前后端同源，无跨域问题。
+- **页面渲染（预渲染 SSG + 动态 SSR 补渲）**：首页与初始已上线线路页在构建期预渲染为完整 HTML 片段，Worker 命中时直接组装返回（不查 D1、不跑 Vue SSR）；后台新建线路、自定义别名跳转与带 `?direction=` 的车站页由 Worker 实时 SSR（直接查 D1 预取车站与加密音频票据），客户端再用 `createSSRApp` 水合接管交互；`/admin` 后台保持纯客户端渲染与 `noindex`。响应头 `X-Render-Mode` 标识本次返回为 `ssg`、`ssr` 或异常兜底的 `csr-fallback`。
 - **数据库**：Cloudflare D1（SQLite），存储线路（`lines`）、方向卡片（`directions`）、车站报站条目（`station_items`）以及后台登录会话（`admin_sessions`）。
 - **后台管理**：`/admin` 页面，使用管理密码登录（服务端仅存 Token 的 SHA-256 哈希），可在线增删改线路、方向、车站与音频链接、批量导入、在线试听、备份与恢复。
 - **音频资源**：不存进数据库二进制，也不走 R2，后台仅填写源音频 URL。公开接口不返回源 URL，而是返回 AES-GCM 加密、15 分钟有效的同源代理播放地址（`/api/public/audio/<票据>`），由 Worker 校验票据后代拉音频流（支持 `Range` 分段播放），并对源地址做 SSRF 校验与基础流请求限流。注意：这能防止明文链接被直接批量复制和外部盗链，但无法绝对阻止用户在浏览器端录音或抓包保存正在播放的音频流。
@@ -18,21 +19,21 @@
 ```bash
 pnpm install          # 安装依赖
 pnpm dev:hmr          # 一键同时启动本地 Worker（8787，带 D1）与 Vite HMR（5173，代理 /api 到 8787）
-pnpm dev:worker       # 仅启动本地 wrangler dev（8787，直接托管已构建的 dist/）
+pnpm dev:worker       # 先执行完整构建（dist/ + SSG + dist-worker/index.js）再启动本地 wrangler dev（8787）
 pnpm dev              # 仅启动 Vite 开发服务器（需另开终端跑 pnpm dev:worker）
-pnpm build            # 生产构建前端到 dist/
+pnpm build            # 完整构建：客户端 dist/ + SSG 预渲染片段 + Worker SSR 包 dist-worker/index.js
 pnpm check            # 格式与 Lint 检查
 pnpm fmt              # 自动格式化
-pnpm test             # 运行前端测试与基于真实 Miniflare D1 的 Worker 测试
+pnpm test             # 运行前端测试与基于真实 Miniflare D1 的 Worker/SSR 测试
 pnpm db:migrate:local # 将 D1 迁移应用到本地数据库
 pnpm seed:d1          # 向本地 D1 导入初始线路与方向种子（INSERT OR IGNORE，不覆盖已有数据）
-pnpm deploy:worker    # 构建前端并部署 Worker（线上部署前请确认已配置 database_id 与密钥）
+pnpm deploy:worker    # 完整构建并部署 Worker（线上部署前请确认已配置 database_id 与密钥）
 ```
 
 ## 本地完整联调步骤
 
 1. 复制 `.dev.vars.example` 为 `.dev.vars`，把 `ADMIN_PASSWORD` 改成自己的本地密码（`.dev.vars` 已被 `.gitignore` 忽略，切勿提交）。
-2. 执行 `pnpm build`（`wrangler.toml` 的 `assets.directory` 指向 `./dist`，启动本地 Worker 前需先构建一次）。
+2. 执行 `pnpm build`（生成 `dist/` 前端与预渲染片段、`dist-worker/index.js` Worker SSR 包；`wrangler.toml` 的 `main` 指向预编译后的纯 JS Worker 包）。
 3. 执行 `pnpm db:migrate:local` 初始化本地 D1 表结构，再执行 `pnpm seed:d1` 导入初始线路与方向。
 4. 开发时推荐运行 `pnpm dev:hmr`，访问 `http://localhost:5173`（HMR 热更新，API 与 sitemap/robots 自动代理到 8787）；或直接访问 `http://localhost:8787` 查看完整 Worker 托管效果。
 5. 打开 `http://localhost:8787/admin`（或 5173 端口 `/admin`），用 `.dev.vars` 里的密码登录即可管理内容。
@@ -109,5 +110,7 @@ pnpm deploy:worker
 - `worker/migrations/`：D1 SQL 迁移脚本（按序号递增命名）。
 - `src/pages/admin/`：`/admin` 后台前端（懒加载、独立分包，无公开页头页脚，noindex）。
 - `src/api/`：公开目录 API 与后台 API 封装（Token 默认存 `sessionStorage`，勾选「保持登录」则存 `localStorage`）。
-- `src/composables/useCatalog.js`：前台共享线路目录状态（模块级单例，API 失败回退初始快照）。
+- `src/composables/useCatalog.js`：前台线路目录状态（浏览器用共享单例，SSR 用 `createCatalogStore` 按请求注入，API 失败回退初始快照）。
+- `src/server/entry-server.js`：SSR 渲染与 head meta / 初始状态注入、SSG 路由列表（Node 预渲染与 Worker SSR 共用）。
+- `scripts/build-ssr.mjs`：统一构建客户端、生成 SSG 预渲染数据（`dist/_prerendered.json`）并打包 Worker（`dist-worker/index.js`）。
 - `src/pages/line-detail.vue`：所有线路（含后台新建线路 `/metro/:slug`）共用的动态方向列表页。

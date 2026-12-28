@@ -40,7 +40,8 @@ const DEFAULT_PARAMS = Object.freeze({
 
 const route = useRoute();
 const pageParams = computed(() => resolveStationParams(route.query, DEFAULT_PARAMS));
-const { stationRes, loading, errorMessage, loadDirectionStations } = useStationResource();
+const { stationRes, loading, errorMessage, loadDirectionStations, tryUseInitialStations } =
+  useStationResource();
 const { errorMessage: playerError, play, stop } = useAudioPlayer();
 
 const formatZhTitle = (title = '') => (title.endsWith('站') ? title : `${title} 站`);
@@ -50,21 +51,17 @@ const formatEnSubtitle = (subtitle = '') =>
 watch(
   () => route.query,
   async () => {
-    if (typeof window === 'undefined') return;
     const params = pageParams.value;
     const keywords = [route.query.key1, route.query.key2].filter(
       (value) => typeof value === 'string' && value.trim(),
     );
-    if (params.direction) {
-      await loadDirectionStations(params.direction, keywords.length ? keywords : null);
-      return;
-    }
-    const legacyDirection = INITIAL_DIRECTIONS.find(
-      (item) => item.id === `dir-${params.line}-${params.towards}`,
-    );
-    if (legacyDirection) {
-      await loadDirectionStations(legacyDirection.id, keywords.length ? keywords : null);
-    }
+    const directionId = params.direction
+      ? params.direction
+      : INITIAL_DIRECTIONS.find((item) => item.id === `dir-${params.line}-${params.towards}`)?.id;
+    if (!directionId) return;
+    if (tryUseInitialStations(directionId)) return;
+    if (typeof window === 'undefined') return;
+    await loadDirectionStations(directionId, keywords.length ? keywords : null);
   },
   { immediate: true },
 );

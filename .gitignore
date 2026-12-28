@@ -597,6 +597,8 @@ Gemfile.lock
 
 node_modules/
 dist/
+dist-worker/
+.ssr-node-build/
 npm-debug.log
 yarn-error.log
 

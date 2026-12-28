@@ -106,47 +106,53 @@ export const routes = [
   },
 ];
 
-const router = createRouter({
-  history: typeof window !== 'undefined' ? createWebHistory() : createMemoryHistory(),
-  routes,
-  scrollBehavior(to, from, savedPosition) {
-    if (savedPosition) return savedPosition;
-    if (to.hash) {
-      return { el: to.hash, top: 80 };
-    }
-    return { top: 0 };
-  },
-});
+export const createAppRouter = ({ catalogStore } = {}) => {
+  const router = createRouter({
+    history: typeof window !== 'undefined' ? createWebHistory() : createMemoryHistory(),
+    routes,
+    scrollBehavior(to, from, savedPosition) {
+      if (savedPosition) return savedPosition;
+      if (to.hash) {
+        return { el: to.hash, top: 80 };
+      }
+      return { top: 0 };
+    },
+  });
 
-const ensureRobotsMeta = (noindex) => {
-  if (typeof document === 'undefined') return;
-  let meta = document.querySelector('meta[name="robots"]');
-  if (!meta) {
-    meta = document.createElement('meta');
-    meta.setAttribute('name', 'robots');
-    document.head.appendChild(meta);
-  }
-  meta.setAttribute(
-    'content',
-    noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large',
-  );
+  const ensureRobotsMeta = (noindex) => {
+    if (typeof document === 'undefined') return;
+    let meta = document.querySelector('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'robots');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute(
+      'content',
+      noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large',
+    );
+  };
+
+  router.afterEach((to) => {
+    if (typeof document === 'undefined') return;
+    let title = to.meta.fullTitle || `${to.meta.title} - ${SITE_NAME}`;
+    if (to.meta.dynamicLine) {
+      const { findLineByRoutePath } = catalogStore || useCatalog();
+      const line = findLineByRoutePath(to.path);
+      if (line) title = `${line.nameZh} - ${SITE_NAME}`;
+    }
+    document.title = title;
+    const description = to.meta.description || SITE_DESCRIPTION;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute('content', description);
+    }
+    ensureRobotsMeta(Boolean(to.meta.noindex));
+  });
+
+  return router;
 };
 
-router.afterEach((to) => {
-  if (typeof document === 'undefined') return;
-  let title = to.meta.fullTitle || `${to.meta.title} - ${SITE_NAME}`;
-  if (to.meta.dynamicLine) {
-    const { findLineByRoutePath } = useCatalog();
-    const line = findLineByRoutePath(to.path);
-    if (line) title = `${line.nameZh} - ${SITE_NAME}`;
-  }
-  document.title = title;
-  const description = to.meta.description || SITE_DESCRIPTION;
-  const metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc) {
-    metaDesc.setAttribute('content', description);
-  }
-  ensureRobotsMeta(Boolean(to.meta.noindex));
-});
+const router = createAppRouter();
 
 export default router;

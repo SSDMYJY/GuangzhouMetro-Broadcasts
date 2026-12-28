@@ -188,6 +188,9 @@ importers:
 
   .:
     dependencies:
+      '@vue/server-renderer':
+        specifier: 3.5.48
+        version: 3.5.48
       hono:
         specifier: ^5.0.6
         version: 5.0.6

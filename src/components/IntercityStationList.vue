@@ -41,7 +41,8 @@ const DEFAULT_PARAMS = Object.freeze({
 
 const route = useRoute();
 const pageParams = computed(() => resolveStationParams(route.query, DEFAULT_PARAMS));
-const { stationRes, loading, errorMessage, loadDirectionStations } = useStationResource();
+const { stationRes, loading, errorMessage, loadDirectionStations, tryUseInitialStations } =
+  useStationResource();
 const { errorMessage: playerError, play, stop } = useAudioPlayer();
 
 const loadedStyleType = ref('');
@@ -72,16 +73,22 @@ const audioUrls = (item) => {
 watch(
   () => route.query,
   async () => {
-    if (typeof window === 'undefined') return;
     const params = pageParams.value;
     const keywords = [route.query.key1, route.query.key2].filter(
       (value) => typeof value === 'string' && value.trim(),
     );
+    const directionId = params.direction
+      ? params.direction
+      : INITIAL_DIRECTIONS.find((item) => item.id === `dir-${params.line}-${params.towards}`)?.id ||
+        'dir-72-local-xjk2zq';
+    const prefetchedDirection = tryUseInitialStations(directionId);
+    if (prefetchedDirection) {
+      loadedStyleType.value = prefetchedDirection.styleType || '';
+      return;
+    }
+    if (typeof window === 'undefined') return;
     if (params.direction) {
-      const direction = await loadDirectionStations(
-        params.direction,
-        keywords.length ? keywords : null,
-      );
+      const direction = await loadDirectionStations(directionId, keywords.length ? keywords : null);
       loadedStyleType.value = direction?.styleType || '';
       return;
     }

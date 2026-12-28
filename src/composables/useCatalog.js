@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentInstance, inject, ref } from 'vue';
 import { ALL_LINES } from '@/data/home-lines';
 import { INITIAL_DIRECTIONS } from '@/data/initial-directions';
 import { fetchPublicCatalog } from '@/api/catalog-api';
@@ -41,17 +41,25 @@ const buildFallbackCatalog = () => {
   return { version: 0, lines, directions };
 };
 
-const FALLBACK_CATALOG = buildFallbackCatalog();
+// 供构建期 SSG 与客户端首次水合共用的初始目录数据
+export const buildInitialCatalogData = () => buildFallbackCatalog();
 
-const lines = ref(FALLBACK_CATALOG.lines);
-const directionsByLine = ref(FALLBACK_CATALOG.directions);
-const version = ref(0);
-const loading = ref(false);
-const synced = ref(false);
-const lastSyncedAt = ref(0);
-let inFlightPromise = null;
+export const CATALOG_INJECTION_KEY = Symbol('gzmtr-catalog');
 
-export function useCatalog() {
+export function createCatalogStore(initialData = null) {
+  const fallback = buildFallbackCatalog();
+  const lines = ref(Array.isArray(initialData?.lines) ? initialData.lines : fallback.lines);
+  const directionsByLine = ref(
+    initialData?.directions && typeof initialData.directions === 'object'
+      ? initialData.directions
+      : fallback.directions,
+  );
+  const version = ref(initialData?.version ?? 0);
+  const loading = ref(false);
+  const synced = ref(Boolean(initialData && Array.isArray(initialData.lines)));
+  const lastSyncedAt = ref(0);
+  let inFlightPromise = null;
+
   const loadCatalog = async ({ force = false } = {}) => {
     if (inFlightPromise) return inFlightPromise;
     if (!force && synced.value && Date.now() - lastSyncedAt.value < 15_000) {
@@ -115,4 +123,12 @@ export function useCatalog() {
     findLineByRoutePath,
     findDirectionByCustomPath,
   };
+}
+
+// 客户端共享单例；SSR 每次请求通过 provide 注入独立 store，避免跨请求串数据。
+const defaultStore = createCatalogStore();
+
+export function useCatalog() {
+  const injected = getCurrentInstance() ? inject(CATALOG_INJECTION_KEY, null) : null;
+  return injected || defaultStore;
 }

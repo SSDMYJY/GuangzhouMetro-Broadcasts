@@ -1,6 +1,8 @@
 name = "gzmtr-broadcast"
-main = "worker/src/index.ts"
+# 由 scripts/build-ssr.mjs 预编译（包含 Vue SFC 编译与 SSR renderer），wrangler 直接打包纯 JS
+main = "dist-worker/index.js"
 compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [assets]

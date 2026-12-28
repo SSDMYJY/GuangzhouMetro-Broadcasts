@@ -1,8 +1,17 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// 先完整构建一次 dist/（含 SSG）与 dist-worker/index.js，保证 wrangler 能直接启动
+const buildResult = spawnSync(process.execPath, [path.join(rootDir, 'scripts/build-ssr.mjs')], {
+  cwd: rootDir,
+  stdio: 'inherit',
+});
+if (buildResult.status !== 0) {
+  process.exit(buildResult.status || 1);
+}
 
 const spawnProcess = (label, command, args) => {
   const child = spawn(command, args, {

@@ -87,10 +87,25 @@ export default defineConfig(({ mode }) => {
       singleQuote: true,
       semi: true,
       printWidth: 100,
-      ignorePatterns: ['dist/**', 'public/**', 'pnpm-lock.yaml', 'README.md', '.wrangler/**'],
+      ignorePatterns: [
+        'dist/**',
+        'dist-worker/**',
+        '.ssr-node-build/**',
+        'public/**',
+        'pnpm-lock.yaml',
+        'README.md',
+        '.wrangler/**',
+      ],
     },
     lint: {
-      ignorePatterns: ['dist/**', 'public/**', 'node_modules/**', '.wrangler/**'],
+      ignorePatterns: [
+        'dist/**',
+        'dist-worker/**',
+        '.ssr-node-build/**',
+        'public/**',
+        'node_modules/**',
+        '.wrangler/**',
+      ],
       rules: {
         'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
         'vite-plus/prefer-vite-plus-imports': 'error',
