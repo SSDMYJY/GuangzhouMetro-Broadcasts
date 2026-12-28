@@ -20,6 +20,7 @@ import {
   bumpCatalogVersion,
   getAdminCatalog,
   getDirectionById,
+  getHomeNotice,
   getLineById,
   getPublicCatalog,
   getSiteById,
@@ -29,6 +30,7 @@ import {
   mapLine,
   mapSite,
   resolveStationSiteIds,
+  saveHomeNotice,
   serializeStationItem,
 } from './db';
 import type { DirectionRow, Env, LineRow, SiteRow, StationRow } from './types';
@@ -38,6 +40,7 @@ import {
   parseDestinations,
   validateDirectionInput,
   validateLineInput,
+  validateNoticeInput,
   validateSiteInput,
   validateStationBatch,
   validateStationInput,
@@ -236,9 +239,12 @@ export const createApiApp = () => {
   // ---------- 公开接口 ----------
 
   app.get('/api/public/catalog', async (c) => {
-    const catalog = await getPublicCatalog(c.env.DB);
+    const [catalog, notice] = await Promise.all([
+      getPublicCatalog(c.env.DB),
+      getHomeNotice(c.env.DB),
+    ]);
     c.header('Cache-Control', 'public, max-age=30, s-maxage=60');
-    return c.json(catalog);
+    return c.json({ ...catalog, notice });
   });
 
   app.get('/api/public/directions/:id/stations', async (c) => {
@@ -366,6 +372,19 @@ export const createApiApp = () => {
       return c.json({ error: '未登录或登录已过期' }, 401);
     }
     await next();
+  });
+
+  // ---------- 首页公告设置 ----------
+
+  app.get('/api/admin/notice', async (c) => {
+    return c.json({ notice: await getHomeNotice(c.env.DB) });
+  });
+
+  app.put('/api/admin/notice', async (c) => {
+    const input = validateNoticeInput(await readJson(c));
+    const notice = await saveHomeNotice(c.env.DB, input);
+    await bumpCatalogVersion(c.env.DB);
+    return c.json({ notice });
   });
 
   app.get('/api/admin/session', async (c) => c.json({ ok: true }));

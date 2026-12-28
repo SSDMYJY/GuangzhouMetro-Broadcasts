@@ -58,6 +58,12 @@
           :loading="loading"
           @switch-tab="switchTab"
         />
+        <NoticePanel
+          v-else-if="activeTab === 'notice'"
+          :catalog="catalog"
+          @notify="showToast"
+          @refresh="onDataChanged"
+        />
         <LinesPanel
           v-else-if="activeTab === 'lines'"
           :catalog="catalog"
@@ -102,6 +108,7 @@
 import { onMounted, ref } from 'vue';
 import AdminIcon from './AdminIcon.vue';
 import OverviewPanel from './panels/OverviewPanel.vue';
+import NoticePanel from './panels/NoticePanel.vue';
 import LinesPanel from './panels/LinesPanel.vue';
 import DirectionsPanel from './panels/DirectionsPanel.vue';
 import StationsPanel from './panels/StationsPanel.vue';
@@ -114,6 +121,7 @@ defineEmits(['logout']);
 
 const tabs = [
   { key: 'overview', label: '概览', icon: 'home' },
+  { key: 'notice', label: '公告设置', icon: 'bell' },
   { key: 'lines', label: '线路管理', icon: 'edit' },
   { key: 'directions', label: '方向管理', icon: 'copy' },
   { key: 'stations', label: '车站与音频', icon: 'play' },

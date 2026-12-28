@@ -184,6 +184,7 @@ export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsDa
       version: catalog?.version || 0,
       lines: catalog?.lines || catalogStore.lines.value,
       directions: catalog?.directions || catalogStore.directionsByLine.value,
+      notice: catalog?.notice || catalogStore.notice.value,
     },
     stations: stationsData
       ? {

@@ -1,5 +1,5 @@
 import { createApiApp, getPublicDirectionStations } from './api';
-import { getPublicCatalog } from './db';
+import { getHomeNotice, getPublicCatalog } from './db';
 import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml, getSeoData } from './seo';
 import type { Env } from './types';
 import {
@@ -226,7 +226,11 @@ const handlePageRequest = async (request: Request, pathname: string, env: Env) =
   // 2. 动态 SSR 补渲：新建线路、旧路径重定向、customPath、带查询参数的车站页等
   let catalog;
   try {
-    catalog = await getPublicCatalog(env.DB);
+    const [baseCatalog, notice] = await Promise.all([
+      getPublicCatalog(env.DB),
+      getHomeNotice(env.DB),
+    ]);
+    catalog = { ...baseCatalog, notice };
   } catch (error) {
     console.error('SSR 查询目录失败，使用内置兜底目录：', error);
     catalog = buildInitialCatalogData();

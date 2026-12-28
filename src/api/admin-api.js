@@ -89,6 +89,8 @@ export const adminLogout = async () => {
 
 export const adminApi = {
   getCatalog: () => adminRequest('/api/admin/catalog'),
+  getNotice: () => adminRequest('/api/admin/notice'),
+  updateNotice: (payload) => adminRequest('/api/admin/notice', { method: 'PUT', body: payload }),
   createLine: (payload) => adminRequest('/api/admin/lines', { method: 'POST', body: payload }),
   updateLine: (id, payload) =>
     adminRequest(`/api/admin/lines/${encodeURIComponent(id)}`, { method: 'PUT', body: payload }),

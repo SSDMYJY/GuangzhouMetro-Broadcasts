@@ -7,6 +7,19 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
 }
 
+export interface HomeNoticeRow {
+  id: string;
+  content: string;
+  enabled: number;
+  updated_at: string;
+}
+
+export interface HomeNoticeDTO {
+  content: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
 export interface LineRow {
   id: string;
   category: string;

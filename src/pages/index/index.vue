@@ -1,6 +1,6 @@
 <template>
   <div class="home-page">
-    <NoticeBar :text="noticeText" />
+    <NoticeBar v-if="noticeText" :text="noticeText" />
 
     <section class="hero" aria-labelledby="hero-heading">
       <div class="hero__inner">
@@ -245,7 +245,7 @@ const qrcodeUrl = '/static/images/QRCode.png';
 const indexAuthorLink = INDEX_AUTHOR_LINK;
 const indexFormLink = INDEX_FORM_LINK;
 
-const { lines, loadCatalog } = useCatalog();
+const { lines, loadCatalog, notice } = useCatalog();
 
 onMounted(() => {
   loadCatalog();
@@ -263,7 +263,7 @@ const liveCount = computed(
 );
 const upcomingCount = computed(() => lines.value.length - liveCount.value);
 
-const noticeText = computed(() => {
+const autoNoticeText = computed(() => {
   const liveMetroNumbers = metroLines.value
     .filter((line) => line.status === LINE_STATUS.LIVE && line.num)
     .map((line) => line.num);
@@ -273,6 +273,13 @@ const noticeText = computed(() => {
   const metroPart = liveMetroNumbers.length ? `${liveMetroNumbers.join('、')} 号线` : '';
   const parts = [metroPart, ...liveIntercityNames].filter(Boolean);
   return `欢迎投稿更多线路！目前已上线 ${parts.join('及') || '多条线路'}，更多线路持续整理中。`;
+});
+
+// 后台「公告设置」可自定义文案并控制显示；未配置文案时沿用自动生成的线路提示
+const noticeText = computed(() => {
+  if (notice.value?.enabled === false) return '';
+  const customText = String(notice.value?.content || '').trim();
+  return customText || autoNoticeText.value;
 });
 
 const tabs = computed(() => [

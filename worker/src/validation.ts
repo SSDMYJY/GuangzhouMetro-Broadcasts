@@ -77,6 +77,27 @@ const validAudioUrl = (value: unknown, label: string) => {
   return url;
 };
 
+export const validateNoticeInput = (body: unknown) => {
+  const record = asRecord(body, '公告设置');
+  const rawContent = record.content;
+  if (
+    rawContent !== undefined &&
+    rawContent !== null &&
+    typeof rawContent !== 'string' &&
+    typeof rawContent !== 'number'
+  ) {
+    throw new ValidationError('公告内容必须是文本');
+  }
+  const content = String(rawContent ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (content.length > 200) throw new ValidationError('公告内容不能超过 200 个字符');
+  return {
+    content,
+    enabled: boolInt(record.enabled, 1),
+  };
+};
+
 export const parseDestinations = (value: unknown): string[] => {
   if (Array.isArray(value)) {
     return value

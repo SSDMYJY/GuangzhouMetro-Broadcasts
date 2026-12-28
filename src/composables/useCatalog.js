@@ -38,7 +38,12 @@ const buildFallbackCatalog = () => {
       enabled: true,
     });
   }
-  return { version: 0, lines, directions };
+  return {
+    version: 0,
+    lines,
+    directions,
+    notice: { content: '', enabled: true, updatedAt: '' },
+  };
 };
 
 // 供构建期 SSG 与客户端首次水合共用的初始目录数据
@@ -55,6 +60,10 @@ export function createCatalogStore(initialData = null) {
       : fallback.directions,
   );
   const version = ref(initialData?.version ?? 0);
+  const fallbackNotice = { content: '', enabled: true, updatedAt: '' };
+  const notice = ref(
+    initialData?.notice ? { ...fallbackNotice, ...initialData.notice } : fallbackNotice,
+  );
   const loading = ref(false);
   const synced = ref(Boolean(initialData && Array.isArray(initialData.lines)));
   const lastSyncedAt = ref(0);
@@ -73,6 +82,9 @@ export function createCatalogStore(initialData = null) {
           lines.value = data.lines;
           directionsByLine.value = data.directions || {};
           version.value = data.version || 1;
+          if (data.notice && typeof data.notice === 'object') {
+            notice.value = { ...fallbackNotice, ...data.notice };
+          }
           synced.value = true;
           lastSyncedAt.value = Date.now();
         }
@@ -114,6 +126,7 @@ export function createCatalogStore(initialData = null) {
     lines,
     directionsByLine,
     version,
+    notice,
     loading,
     synced,
     liveCount,

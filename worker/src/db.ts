@@ -1,6 +1,8 @@
 import type {
   DirectionDTO,
   DirectionRow,
+  HomeNoticeDTO,
+  HomeNoticeRow,
   LineDTO,
   LineRow,
   SiteDTO,
@@ -287,4 +289,44 @@ export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
     itemCount: counts.get(row.id) || 0,
     lines: linesBySite.get(row.id) || [],
   }));
+};
+
+// ---------- 首页公告 ----------
+
+export const DEFAULT_HOME_NOTICE: HomeNoticeDTO = {
+  content: '',
+  enabled: true,
+  updatedAt: '',
+};
+
+export const getHomeNotice = async (db: D1Database): Promise<HomeNoticeDTO> => {
+  const row = await db
+    .prepare("SELECT * FROM home_notice WHERE id = 'default'")
+    .first<HomeNoticeRow>();
+  if (!row) return { ...DEFAULT_HOME_NOTICE };
+  return {
+    content: row.content || '',
+    enabled: Boolean(row.enabled),
+    updatedAt: row.updated_at || '',
+  };
+};
+
+export const saveHomeNotice = async (
+  db: D1Database,
+  input: { content: string; enabled: number },
+): Promise<HomeNoticeDTO> => {
+  const updatedAt = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO home_notice (id, content, enabled, updated_at)
+       VALUES ('default', ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET content = excluded.content, enabled = excluded.enabled, updated_at = excluded.updated_at`,
+    )
+    .bind(input.content, input.enabled, updatedAt)
+    .run();
+  return {
+    content: input.content,
+    enabled: Boolean(input.enabled),
+    updatedAt,
+  };
 };
