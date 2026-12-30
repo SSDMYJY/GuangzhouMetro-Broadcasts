@@ -5,16 +5,6 @@ import { createAppRouter } from '@/router';
 import { SITE_NAME, SITE_DESCRIPTION } from '@/router/route-manifest';
 import { CATALOG_INJECTION_KEY, createCatalogStore } from '@/composables/useCatalog';
 export { buildInitialCatalogData } from '@/composables/useCatalog';
-import { STATIONS_INJECTION_KEY } from '@/composables/useStationResource';
-import { INITIAL_DIRECTIONS } from '@/data/initial-directions';
-import { resolveStationParams } from '@/utils/station-params';
-
-export const DEFAULT_STATION_PARAMS = Object.freeze({
-  line: '3b4',
-  key1: 'AirportNToPanyuSquare',
-  key2: 'AirportNStart',
-  towards: 'apn2pys',
-});
 
 const escapeHtml = (value = '') =>
   String(value)
@@ -103,44 +93,7 @@ export const injectAppHtml = (template, appHtml, initialPayload, meta) => {
   return html;
 };
 
-// 与车站列表组件的默认方向解析规则保持一致，用于服务端预取方向与过滤关键词。
-export const resolveStationPrefetch = (pathname, searchParams) => {
-  const query = Object.fromEntries(searchParams.entries());
-  const isIntercity = pathname !== '/stations/metro';
-  const defaults = isIntercity
-    ? {
-        line: '72',
-        key1: 'ZhaoqingToXiaojinkou',
-        key2: 'ZhaoqingStart',
-        towards: '2xjk',
-        isexpress: 'local',
-      }
-    : DEFAULT_STATION_PARAMS;
-  const params = resolveStationParams(query, defaults);
-  const keywords = [query.key1, query.key2].filter(
-    (value) => typeof value === 'string' && value.trim(),
-  );
-
-  let directionId = params.direction || '';
-  if (!directionId) {
-    directionId = INITIAL_DIRECTIONS.find(
-      (item) => item.id === `dir-${params.line}-${params.towards}`,
-    )?.id;
-  }
-  if (!directionId && isIntercity) directionId = 'dir-72-local-xjk2zq';
-
-  return {
-    directionId: directionId || '',
-    keywords: keywords.map((keyword) => keyword.trim()),
-  };
-};
-
-export const isStationRoutePath = (pathname) =>
-  pathname === '/stations/metro' ||
-  pathname === '/stations/intercity' ||
-  pathname === '/stations/suburban';
-
-export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsData = null }) {
+export async function renderBodyAndMeta({ url, catalog, siteUrl = '' }) {
   const parsedUrl = typeof url === 'string' ? new URL(url, 'https://local.invalid') : url;
   const catalogStore = createCatalogStore(catalog || null);
   const app = createSSRApp(App);
@@ -149,9 +102,6 @@ export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsDa
     renderErrors.push(err);
   };
   app.provide(CATALOG_INJECTION_KEY, catalogStore);
-  if (stationsData) {
-    app.provide(STATIONS_INJECTION_KEY, stationsData);
-  }
 
   const router = createAppRouter({ catalogStore });
   app.use(router);
@@ -186,13 +136,6 @@ export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsDa
       directions: catalog?.directions || catalogStore.directionsByLine.value,
       notice: catalog?.notice || catalogStore.notice.value,
     },
-    stations: stationsData
-      ? {
-          directionId: stationsData.directionId,
-          items: stationsData.items || [],
-          direction: stationsData.direction || null,
-        }
-      : null,
   };
 
   return {
@@ -204,8 +147,8 @@ export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsDa
   };
 }
 
-export async function renderRoute({ url, template, catalog, siteUrl = '', stationsData = null }) {
-  const rendered = await renderBodyAndMeta({ url, catalog, siteUrl, stationsData });
+export async function renderRoute({ url, template, catalog, siteUrl = '' }) {
+  const rendered = await renderBodyAndMeta({ url, catalog, siteUrl });
   if (rendered.redirectedTo) {
     return { redirectedTo: rendered.redirectedTo, html: '', meta: null };
   }

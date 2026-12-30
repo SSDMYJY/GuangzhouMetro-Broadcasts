@@ -9,7 +9,6 @@
           <DirectionCard
             v-for="item in group.items"
             :key="item.id"
-            :to="directionTo(item)"
             :title-cn="item.titleCn"
             :title-en="item.titleEn"
             :color="line.color || '#00629B'"
@@ -43,11 +42,10 @@ import { useRoute, useRouter } from 'vue-router';
 import DirectionCard from '@/components/DirectionCard.vue';
 import PlaceholderPage from '@/components/PlaceholderPage.vue';
 import { useCatalog } from '@/composables/useCatalog';
-import { buildStationLocation } from '@/utils/station-params';
 
 const route = useRoute();
 const router = useRouter();
-const { getLineDirections, findLineByRoutePath, findDirectionByCustomPath, loadCatalog } =
+const { getLineDirections, findLineByRoutePath, directionsByLine, lines, loadCatalog } =
   useCatalog();
 
 const line = computed(() => findLineByRoutePath(route.path));
@@ -64,18 +62,13 @@ const groups = computed(() => {
   return Array.from(map.entries()).map(([section, items]) => ({ section, items }));
 });
 
-const directionTo = (item) =>
-  buildStationLocation(item.styleType === 'intercity' ? '/stations/intercity' : '/stations/metro', {
-    direction: item.id,
-  });
-
 const redirectCustomPathIfNeeded = () => {
-  const matched = findDirectionByCustomPath(route.path);
-  if (matched) {
-    router.replace({
-      ...directionTo(matched),
-      query: { ...route.query, ...directionTo(matched).query },
-    });
+  for (const [lineId, list] of Object.entries(directionsByLine.value)) {
+    const matched = (list || []).find((item) => item.customPath && item.customPath === route.path);
+    if (!matched) continue;
+    const parentLine = lines.value.find((item) => item.id === lineId);
+    router.replace({ path: parentLine?.path || '/', query: route.query });
+    return;
   }
 };
 

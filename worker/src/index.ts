@@ -1,13 +1,8 @@
-import { createApiApp, getPublicDirectionStations } from './api';
+import { createApiApp } from './api';
 import { getHomeNotice, getPublicCatalog } from './db';
 import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml, getSeoData } from './seo';
 import type { Env } from './types';
-import {
-  composePrerenderedHtml,
-  isStationRoutePath,
-  renderRoute,
-  resolveStationPrefetch,
-} from '../../src/server/entry-server.js';
+import { composePrerenderedHtml, renderRoute } from '../../src/server/entry-server.js';
 import { buildInitialCatalogData } from '../../src/composables/useCatalog.js';
 
 const apiApp = createApiApp();
@@ -69,13 +64,8 @@ const handleSeoFile = async (pathname: string, request: Request, env: Env) => {
   }
 
   let seoData = {
-    paths: ['/', '/stations/metro', '/stations/intercity', '/stations/suburban'],
-    llmsItems: [
-      { title: '首页', path: '/' },
-      { title: '地铁站点列表', path: '/stations/metro' },
-      { title: '城际站点列表', path: '/stations/intercity' },
-      { title: '市域站点列表', path: '/stations/suburban' },
-    ],
+    paths: ['/'],
+    llmsItems: [{ title: '首页', path: '/' }],
   };
   try {
     seoData = await getSeoData(env.DB);
@@ -140,15 +130,16 @@ const handleAdminShell = async (request: Request, pathname: string, env: Env) =>
 const findCustomPathLocation = (catalog: Record<string, unknown>, pathname: string) => {
   const groups = (catalog?.directions || {}) as Record<
     string,
-    Array<{ customPath?: string; styleType?: string; id: string }>
+    Array<{ customPath?: string; id: string }>
   >;
-  for (const list of Object.values(groups)) {
+  const lines = (catalog?.lines || []) as Array<{ id: string; path?: string; to?: string }>;
+  for (const [lineId, list] of Object.entries(groups)) {
     const matched = (list || []).find(
       (item) => item.customPath && item.customPath.replace(/\/+$/, '') === pathname,
     );
     if (matched) {
-      const base = matched.styleType === 'intercity' ? '/stations/intercity' : '/stations/metro';
-      return `${base}?direction=${encodeURIComponent(matched.id)}`;
+      const line = lines.find((item) => item.id === lineId);
+      return line?.path || line?.to || '/';
     }
   }
   return null;
@@ -223,7 +214,7 @@ const handlePageRequest = async (request: Request, pathname: string, env: Env) =
     }
   }
 
-  // 2. 动态 SSR 补渲：新建线路、旧路径重定向、customPath、带查询参数的车站页等
+  // 2. 动态 SSR 补渲：新建线路、旧路径重定向、customPath 跳转等
   let catalog;
   try {
     const [baseCatalog, notice] = await Promise.all([
@@ -241,34 +232,12 @@ const handlePageRequest = async (request: Request, pathname: string, env: Env) =
     return Response.redirect(new URL(customPathTarget, url.origin).toString(), 302);
   }
 
-  let stationsData = null;
-  if (isStationRoutePath(pathname)) {
-    const prefetch = resolveStationPrefetch(pathname, url.searchParams);
-    if (prefetch.directionId) {
-      try {
-        const payload = await getPublicDirectionStations(
-          env,
-          prefetch.directionId,
-          prefetch.keywords,
-        );
-        stationsData = {
-          directionId: prefetch.directionId,
-          items: payload?.stationRes || [],
-          direction: payload?.direction || null,
-        };
-      } catch (error) {
-        console.error('SSR 预取车站列表失败：', error);
-      }
-    }
-  }
-
   try {
     const result = await renderRoute({
       url: request.url,
       template: assetHtml,
       catalog,
       siteUrl: resolveSiteUrl(request.url, env),
-      stationsData,
     });
 
     if (result.redirectedTo) {
@@ -276,8 +245,7 @@ const handlePageRequest = async (request: Request, pathname: string, env: Env) =
     }
 
     return htmlResponse(result.html, {
-      // 车站 SSR 内嵌了带时效的音频票据，禁止浏览器/CDN 缓存页面
-      'Cache-Control': stationsData ? 'private, no-store' : 'public, max-age=0, must-revalidate',
+      'Cache-Control': 'public, max-age=0, must-revalidate',
       'X-Render-Mode': 'ssr',
     });
   } catch (error) {

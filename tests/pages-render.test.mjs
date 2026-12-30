@@ -6,7 +6,7 @@ import App from '../src/App.vue';
 import router from '../src/router/index.js';
 import { ROUTE_MANIFEST } from '../src/router/route-manifest.js';
 
-describe('all 18 page routes render without runtime errors', () => {
+describe('all page routes render without runtime errors', () => {
   for (const item of ROUTE_MANIFEST) {
     it(`renders ${item.path}`, async () => {
       await router.push(item.path);
@@ -28,7 +28,8 @@ describe('all 18 page routes render without runtime errors', () => {
     const html = await renderToString(app);
 
     expect(html).toContain('class="site-header"');
-    expect(html).toContain('href="/stations/metro"');
+    expect(html).not.toContain('href="/stations/');
+    expect(html).not.toContain('站点列表');
     expect(html).toContain('class="page-header"');
     expect(html).toContain('id="page-heading"');
     expect(html).toContain('1号线');

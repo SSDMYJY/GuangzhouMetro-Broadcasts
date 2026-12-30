@@ -1,15 +1,14 @@
 export const SITE_NAME = '广州/佛山地铁报站模拟器';
 export const SITE_DESCRIPTION =
-  '广州/佛山地铁报站模拟器，在线试听广州地铁 1、2、3、5、10、12、22 号线及广肇城际的普通话、粤语与英语站名报站音频。';
+  '广州/佛山地铁报站信息站，汇总广州地铁 1、2、3、5、10、12、22 号线及广肇城际的线路与方向资料。';
 export const HOME_TITLE = '广州/佛山地铁报站模拟器 - 广佛地铁线路报站音在线试听';
 export const HOME_DESCRIPTION =
-  '广州/佛山地铁报站模拟器，在线试听广州地铁 1、2、3、5、10、12、22 号线及广肇城际的普通话、粤语、英语站名报站音频，支持按线路、方向逐站播放。';
+  '广州/佛山地铁报站模拟器，广州地铁 1、2、3、5、10、12、22 号线及广肇城际线路与方向信息查询。';
 export const FALLBACK_SITE_URL = 'https://broadcaster.waterspo.top';
 
 export const SECTION_LABELS = Object.freeze({
   metro: '地铁线路',
   intercity: '城际线路',
-  stations: '站点查询',
 });
 
 const DEFAULT_META = {
@@ -216,36 +215,6 @@ export const ROUTE_MANIFEST = [
     accentText: '#FFFFFF',
     priority: '0.7',
   },
-  {
-    ...DEFAULT_META,
-    path: '/stations/metro',
-    name: 'station-list',
-    componentKey: 'stationList',
-    title: '地铁站点列表',
-    subtitle: 'Metro Station List',
-    section: 'stations',
-    priority: '0.6',
-  },
-  {
-    ...DEFAULT_META,
-    path: '/stations/intercity',
-    name: 'station-list-intercity',
-    componentKey: 'stationListIntercity',
-    title: '城际站点列表',
-    subtitle: 'Intercity Station List',
-    section: 'stations',
-    priority: '0.6',
-  },
-  {
-    ...DEFAULT_META,
-    path: '/stations/suburban',
-    name: 'station-list-suburban',
-    componentKey: 'stationListSuburban',
-    title: '市域站点列表',
-    subtitle: 'Suburban Station List',
-    section: 'stations',
-    priority: '0.6',
-  },
 ];
 
 // 旧 uni-app 页面路径到新 Web 路由的映射，用于兼容历史外链与书签。
@@ -267,7 +236,7 @@ export const LEGACY_ROUTE_REDIRECTS = Object.freeze({
     '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing',
   '/pages/guangzhou-zhaoqing-intercity/express/xiaojinkou-zhaoqing':
     '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express',
-  '/pages/station-list': '/stations/metro',
-  '/pages/station-list-intercity': '/stations/intercity',
-  '/pages/station-list-suburban': '/stations/suburban',
+  '/pages/station-list': '/',
+  '/pages/station-list-intercity': '/',
+  '/pages/station-list-suburban': '/',
 });

@@ -20,14 +20,11 @@ const EXPECTED_PATHS = [
   '/intercity/guangzhou-zhaoqing',
   '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing',
   '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express',
-  '/stations/metro',
-  '/stations/intercity',
-  '/stations/suburban',
 ];
 
 describe('routes and SEO configuration', () => {
-  it('keeps all 18 legacy clean URLs mapped (via page or redirect)', () => {
-    expect(ROUTE_MANIFEST).toHaveLength(18);
+  it('keeps all 15 line and home clean URLs mapped (via page or redirect)', () => {
+    expect(ROUTE_MANIFEST).toHaveLength(15);
     expect(ROUTE_MANIFEST.map((route) => route.path).sort()).toEqual([...EXPECTED_PATHS].sort());
     expect(ROUTE_MANIFEST.every((route) => !route.path.startsWith('/pages/'))).toBe(true);
   });
@@ -43,8 +40,16 @@ describe('routes and SEO configuration', () => {
 
     await router.push('/pages/station-list?line=1&towards=gzers');
     await router.isReady();
-    expect(router.currentRoute.value.path).toBe('/stations/metro');
+    expect(router.currentRoute.value.path).toBe('/');
     expect(router.currentRoute.value.query).toEqual({ line: '1', towards: 'gzers' });
+  });
+
+  it('redirects removed /stations routes back to home', async () => {
+    for (const path of ['/stations/metro', '/stations/intercity', '/stations/suburban']) {
+      await router.push(`${path}?direction=dir-3b4-apn2hb`);
+      expect(router.currentRoute.value.path).toBe('/');
+      expect(router.currentRoute.value.query).toEqual({});
+    }
   });
 
   it('maps legacy nested paths to new direction-based URLs', async () => {
@@ -52,10 +57,9 @@ describe('routes and SEO configuration', () => {
     expect(router.currentRoute.value.path).toBe('/metro/3');
 
     await router.push('/metro/3/b4/airport-north-haibang?foo=bar');
-    expect(router.currentRoute.value.path).toBe('/stations/metro');
+    expect(router.currentRoute.value.path).toBe('/metro/3');
     expect(router.currentRoute.value.query).toEqual({
       foo: 'bar',
-      direction: 'dir-3b4-apn2hb',
     });
 
     await router.push('/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express');

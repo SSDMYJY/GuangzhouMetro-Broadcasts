@@ -66,7 +66,7 @@
 - `src/pages/index/`：首页；`src/pages/admin/`：`/admin` 后台（`AdminRoot.vue` 登录门与样式入口，`AdminLayout.vue` 布局与共享状态，六个面板在 `panels/` 下）。
 - `src/pages/line-detail.vue`：**所有线路页共用的通用页面**，按 `route.path` 匹配线路并渲染方向卡片。
 - `src/api/`：`http.js`（带超时与 `ApiError` 的基础请求）、`catalog-api.js`（公开目录/车站）、`admin-api.js`（后台接口与 Token 会话管理）。
-- `src/composables/`：`useCatalog.js`（共享目录状态）、`useStationResource.js`（车站列表加载）、`useAudioPlayer.js`（音频播放）。
+- `src/composables/`：`useCatalog.js`（共享目录状态）、`useAudioPlayer.js`（音频播放，后台车站试听使用）。
 - `src/data/home-lines.js` 与 `src/data/initial-directions.js`：内置初始快照，同时供 `scripts/seed-d1.mjs` 种子脚本与接口不可用时的前端兜底使用。注意后台改数据不会自动改这两个静态文件，改初始兜底或种子内容时需手动同步。
 
 ### 数据获取规则
@@ -81,14 +81,14 @@
 
 - 后台新建线路**无需新增路由文件**：通用页配合 `/metro/:pathMatch(.*)+` 和 `/intercity/:pathMatch(.*)+` 动态路由承接。不要为每条线路恢复单独的 `src/pages/lineX/...vue` 页面。
 - 旧链接兼容必须保留：`/pages/...` 旧路径透传 query 重定向；历史嵌套路由（如 `/metro/3/b4`、机场北—海傍旧直达页、广肇旧子路径）按 `src/router/index.js` 中 `LEGACY_NESTED_REDIRECTS` 映射跳转。
-- 方向卡片跳车站列表用 `?direction=<directionId>`；车站页参数必须经过 `src/utils/station-params.js` 白名单过滤，禁止把任意用户输入拼进文件路径。
+- 独立的 `/stations/metro`、`/stations/intercity`、`/stations/suburban` 站点列表页已移除（路由重定向回 `/`），顶部导航不再展示「站点列表」；线路页方向卡片为纯展示、不跳车站列表，方向的 `customPath` 别名重定向到所属线路页。
 - 路由 meta 约定：`showPageHeader`、`hidePublicHeader`、`noindex`。`/admin` 必须保持 `hidePublicHeader: true` 与 `noindex: true`，`PageHeader` 不应出现在首页和 `/admin`。
 
 ### SSG + 动态 SSR 约定
 
-- **渲染分工**：构建期对 `/` 与初始已上线线路 `path` 预渲染片段到 `dist/_prerendered.json`；Worker 对无查询参数的命中路径直接组装 HTML（`X-Render-Mode: ssg`）。后台新建线路、带查询参数的车站页等由 Worker 实时 SSR（`X-Render-Mode: ssr`），渲染异常回退纯 CSR 壳（`csr-fallback`），禁止把渲染错误页面当成功结果写入构建产物。`/admin` 不走 SSR，只返回带 `noindex, nofollow` 的空壳。
+- **渲染分工**：构建期对 `/` 与初始已上线线路 `path` 预渲染片段到 `dist/_prerendered.json`；Worker 对无查询参数的命中路径直接组装 HTML（`X-Render-Mode: ssg`）。后台新建线路、自定义别名跳转与旧路径重定向由 Worker 实时 SSR（`X-Render-Mode: ssr`），渲染异常回退纯 CSR 壳（`csr-fallback`），禁止把渲染错误页面当成功结果写入构建产物。`/admin` 不走 SSR，只返回带 `noindex, nofollow` 的空壳。
 - **构建入口**：`wrangler.toml` 的 `main` 必须指向 `dist-worker/index.js`（由 `scripts/build-ssr.mjs` 用 Vite + `@vitejs/plugin-vue` 预编译，含 `codeSplitting: false` 单文件内联），不要改回直接指向含 `.vue` 引用的源码入口（wrangler esbuild 无法编译 `.vue`，且拆 chunk 会导致 `vue` 实例分裂、`inject` 失效）。
-- **状态隔离**：`useCatalog` 在 SSR 下通过 `createCatalogStore` + `CATALOG_INJECTION_KEY` 按请求 `provide/inject` 隔离，禁止在模块顶层直接改共享单例的 `ref`（会跨请求串数据）。车站 SSR 预取必须走 `getPublicDirectionStations`（与公开接口一致地包装加密音频票据），返回页必须带 `Cache-Control: private, no-store` 防止票据进 CDN 缓存；初始数据 JSON 通过 `<` 转义防 `</script>` 注入并放在 `#app` 外层相邻 `<script>` 中，避免水合节点不匹配。
+- **状态隔离**：`useCatalog` 在 SSR 下通过 `createCatalogStore` + `CATALOG_INJECTION_KEY` 按请求 `provide/inject` 隔离，禁止在模块顶层直接改共享单例的 `ref`（会跨请求串数据）。初始数据 JSON 通过 `<` 转义防 `</script>` 注入并放在 `#app` 外层相邻 `<script>` 中，避免水合节点不匹配。
 
 ## 6. Worker 与 D1 开发规范
 
@@ -154,16 +154,15 @@
 ├─ src/
 │  ├─ api/                         # 前端 HTTP 与公开/管理 API 封装
 │  ├─ components/                  # 公共组件（PageHeader 复用 HomeLineCard）
-│  ├─ composables/                 # useCatalog / useStationResource / useAudioPlayer
+│  ├─ composables/                 # useCatalog / useAudioPlayer
 │  ├─ data/                        # home-lines.js、initial-directions.js 初始快照
 │  ├─ pages/
 │  │  ├─ admin/                    # /admin 后台（AdminRoot/AdminLayout/panels/admin.css，六个面板）
 │  │  ├─ index/                    # 首页（HomeLineCard.vue 为色块基准）
-│  │  ├─ line-detail.vue           # 通用线路方向列表页
-│  │  └─ station-list*.vue         # 车站列表页
+│  │  └─ line-detail.vue           # 通用线路方向列表页
 │  ├─ router/                      # 路由表、动态路由与旧链接重定向
 │  ├─ styles/main.scss             # 全局 SCSS 样式
-│  ├─ utils/                       # env-config.js（apiUrl）、station-params.js 等
+│  ├─ utils/                       # env-config.js（apiUrl）等
 │  └─ server/                      # entry-server.js（SSR 渲染、meta 注入、SSG 路由列表）
 ├─ scripts/                        # build-ssr.mjs、dev-hmr.mjs、seed-d1.mjs
 ├─ tests/                          # 前端与 Worker 测试（helpers/worker-env.mjs 为 Miniflare 辅助）

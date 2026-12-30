@@ -326,8 +326,10 @@ describe('Worker CRUD, public endpoints, backup and static asset routing', () =>
     expect(sitemap).toContain('<loc>https://metro.example.test/metro/9</loc>');
     expect(sitemap).not.toContain('/admin');
     expect(sitemap).not.toContain('整理中线路');
+    expect(sitemap).not.toContain('/stations/');
 
     const llms = await (await callWorker(testEnv, '/llms.txt')).text();
     expect(llms).toContain('9号线');
+    expect(llms).not.toContain('/stations/');
   });
 });

@@ -3,7 +3,7 @@
 广州/佛山地铁与城际报站在线试听站点。前端为 **Vue 3 + Vue Router** 单页应用，后端与存储**全部使用 Cloudflare Workers**：
 
 - **计算与静态托管**：同一个 Cloudflare Worker 同时承载后端 API（Hono）与前端 `dist/` 构建产物（Workers Static Assets，`not_found_handling = "single-page-application"`），前后端同源，无跨域问题。
-- **页面渲染（预渲染 SSG + 动态 SSR 补渲）**：首页与初始已上线线路页在构建期预渲染为完整 HTML 片段，Worker 命中时直接组装返回（不查 D1、不跑 Vue SSR）；后台新建线路、自定义别名跳转与带 `?direction=` 的车站页由 Worker 实时 SSR（直接查 D1 预取车站与加密音频票据），客户端再用 `createSSRApp` 水合接管交互；`/admin` 后台保持纯客户端渲染与 `noindex`。响应头 `X-Render-Mode` 标识本次返回为 `ssg`、`ssr` 或异常兜底的 `csr-fallback`。
+- **页面渲染（预渲染 SSG + 动态 SSR 补渲）**：首页与初始已上线线路页在构建期预渲染为完整 HTML 片段，Worker 命中时直接组装返回（不查 D1、不跑 Vue SSR）；后台新建线路、自定义别名跳转与旧路径重定向由 Worker 实时 SSR（直接查 D1 目录），客户端再用 `createSSRApp` 水合接管交互；`/admin` 后台保持纯客户端渲染与 `noindex`。响应头 `X-Render-Mode` 标识本次返回为 `ssg`、`ssr` 或异常兜底的 `csr-fallback`。
 - **数据库**：Cloudflare D1（SQLite），存储线路（`lines`）、方向卡片（`directions`）、车站报站条目（`station_items`）以及后台登录会话（`admin_sessions`）。
 - **后台管理**：`/admin` 页面，使用管理密码登录（服务端仅存 Token 的 SHA-256 哈希），可在线增删改线路、方向、车站与音频链接、批量导入、在线试听、备份与恢复。
 - **音频资源**：不存进数据库二进制，也不走 R2，后台仅填写源音频 URL。公开接口不返回源 URL，而是返回 AES-GCM 加密、15 分钟有效的同源代理播放地址（`/api/public/audio/<票据>`），由 Worker 校验票据后代拉音频流（支持 `Range` 分段播放），并对源地址做 SSRF 校验与基础流请求限流。注意：这能防止明文链接被直接批量复制和外部盗链，但无法绝对阻止用户在浏览器端录音或抓包保存正在播放的音频流。

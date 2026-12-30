@@ -106,7 +106,7 @@
                 >
                   管理车站
                 </button>
-                <router-link :to="previewLocation(dir)" target="_blank" class="adm-btn adm-btn--sm">
+                <router-link :to="previewLocation" target="_blank" class="adm-btn adm-btn--sm">
                   <AdminIcon name="external" />
                   预览
                 </router-link>
@@ -276,10 +276,9 @@ const directionToPayload = (dir) => ({
   enabled: dir.enabled !== false,
 });
 
-const previewLocation = (dir) => ({
-  path: dir.styleType === 'intercity' ? '/stations/intercity' : '/stations/metro',
-  query: { direction: dir.id },
-});
+const previewLocation = computed(() => ({
+  path: selectedLine.value?.path || '/',
+}));
 
 const moveDirection = async (index, delta) => {
   const current = lineDirections.value[index];

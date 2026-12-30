@@ -73,29 +73,29 @@ describe('SSR renderer (entry-server)', () => {
     expect(result.html).not.toContain('<div id="app"></div>');
   });
 
-  it('injects prefetched station items safely and escapes script breakouts', async () => {
-    const result = await renderRoute({
-      url: 'https://metro.example.test/stations/metro?direction=dir-custom-x',
-      template: SHELL_HTML,
-      catalog: buildInitialCatalogData(),
-      siteUrl: 'https://metro.example.test',
-      stationsData: {
-        directionId: 'dir-custom-x',
-        direction: { id: 'dir-custom-x', styleType: 'metro' },
-        items: [
-          {
-            id: 'st-1',
-            title: '安全测试</script><script>alert(1)</script>',
-            subtitle: 'Safe Station',
-            destination: ['Safe Station'],
-            src: '/api/public/audio/token123',
-          },
-        ],
-      },
+  it('escapes script breakouts in initial catalog payload', async () => {
+    const catalog = buildInitialCatalogData();
+    catalog.lines.push({
+      id: 'line-xss',
+      category: 'metro',
+      nameZh: '安全测试</script><script>alert(1)</script>',
+      nameEn: 'XSS Line',
+      color: '#334455',
+      textColor: '#FFFFFF',
+      path: '/metro/xss-test',
+      to: '/metro/xss-test',
+      status: 'live',
+      enabled: true,
     });
 
-    expect(result.html).toContain('class="station-card"');
-    expect(result.html).toContain('Safe Station');
+    const result = await renderRoute({
+      url: 'https://metro.example.test/metro/xss-test',
+      template: SHELL_HTML,
+      catalog,
+      siteUrl: 'https://metro.example.test',
+    });
+
+    expect(result.html).toContain('XSS Line');
     expect(result.html).not.toContain('</script><script>alert(1)</script>');
     expect(result.html).toContain('\\u003c/script>');
   });
@@ -185,7 +185,7 @@ describe('Worker HTML rendering routing (SSG / SSR / admin)', () => {
     expect(html).not.toContain('<div id="app"></div>');
   });
 
-  it('renders admin-created lines via runtime SSR from D1 and protects station SSR caching', async () => {
+  it('renders admin-created lines via runtime SSR from D1 and redirects removed station pages', async () => {
     await setupHtmlAssets();
     const loginRes = await callWorker('/api/admin/login', {
       method: 'POST',
@@ -252,13 +252,31 @@ describe('Worker HTML rendering routing (SSG / SSR / admin)', () => {
     expect(lineHtml).toContain('实时补渲方向');
     expect(lineHtml).toContain('<title>实时补渲七十七号线 - 广州/佛山地铁报站模拟器</title>');
 
-    const stationPage = await callWorker('/stations/metro?direction=dir-ssr-77');
-    expect(stationPage.headers.get('x-render-mode')).toBe('ssr');
-    expect(stationPage.headers.get('cache-control')).toContain('no-store');
-    const stationHtml = await stationPage.text();
-    expect(stationHtml).toContain('补渲车站一站');
-    expect(stationHtml).toContain('/api/public/audio/');
-    expect(stationHtml).not.toContain('https://example.com/raw-secret-audio.mp3');
+    const updateDir = await callWorker('/api/admin/directions/dir-ssr-77', {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({
+        lineId: 'line-ssr-77',
+        titleCn: '实时补渲方向',
+        styleType: 'metro',
+        customPath: '/metro/ssr-77-dir',
+        enabled: true,
+      }),
+    });
+    expect(updateDir.status).toBe(200);
+    const customPathPage = await callWorker('/metro/ssr-77-dir', { redirect: 'manual' });
+    expect(customPathPage.status).toBe(302);
+    expect(customPathPage.headers.get('location')).toBe(`${BASE}/metro/ssr-77`);
+
+    for (const removedPath of [
+      '/stations/metro?direction=dir-ssr-77',
+      '/stations/intercity',
+      '/stations/suburban',
+    ]) {
+      const removedPage = await callWorker(removedPath, { redirect: 'manual' });
+      expect(removedPage.status).toBe(302);
+      expect(removedPage.headers.get('location')).toBe(`${BASE}/`);
+    }
 
     const adminPage = await callWorker('/admin');
     expect(adminPage.headers.get('x-robots-tag')).toBe('noindex, nofollow');

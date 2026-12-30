@@ -2,7 +2,6 @@ import { createApp, createSSRApp } from 'vue';
 import App from './App.vue';
 import router from './router';
 import { CATALOG_INJECTION_KEY, createCatalogStore } from './composables/useCatalog';
-import { STATIONS_INJECTION_KEY } from './composables/useStationResource';
 import './styles/main.scss';
 
 const bootstrap = async () => {
@@ -13,9 +12,6 @@ const bootstrap = async () => {
   const app = canHydrate ? createSSRApp(App) : createApp(App);
   if (initialData?.catalog) {
     app.provide(CATALOG_INJECTION_KEY, createCatalogStore(initialData.catalog));
-  }
-  if (initialData?.stations) {
-    app.provide(STATIONS_INJECTION_KEY, initialData.stations);
   }
 
   app.use(router);

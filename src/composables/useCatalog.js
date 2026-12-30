@@ -111,14 +111,6 @@ export function createCatalogStore(initialData = null) {
     lines.value.find((line) => line.path && line.path === routePath) ||
     lines.value.find((line) => line.id === routePath.split('/').pop());
 
-  const findDirectionByCustomPath = (routePath) => {
-    for (const list of Object.values(directionsByLine.value)) {
-      const found = (list || []).find((dir) => dir.customPath && dir.customPath === routePath);
-      if (found) return found;
-    }
-    return null;
-  };
-
   const liveCount = computed(() => lines.value.filter((line) => line.status === 'live').length);
   const upcomingCount = computed(() => lines.value.filter((line) => line.status !== 'live').length);
 
@@ -134,7 +126,6 @@ export function createCatalogStore(initialData = null) {
     loadCatalog,
     getLineDirections,
     findLineByRoutePath,
-    findDirectionByCustomPath,
   };
 }
 

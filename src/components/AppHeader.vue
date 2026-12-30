@@ -36,14 +36,6 @@
         >
           线路总览
         </router-link>
-        <router-link
-          to="/stations/metro"
-          class="site-nav__link"
-          :class="{ 'site-nav__link--active': activeNav === 'stations' }"
-          :aria-current="activeNav === 'stations' ? 'page' : undefined"
-        >
-          站点列表
-        </router-link>
       </nav>
 
       <router-link
@@ -78,7 +70,6 @@ const activeNav = computed(() => {
     if (route.hash === '#lines') return 'lines';
     return 'home';
   }
-  if (route.path.startsWith('/stations')) return 'stations';
   return 'lines';
 });
 </script>

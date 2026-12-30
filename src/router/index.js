@@ -10,15 +10,12 @@ import { useCatalog } from '@/composables/useCatalog';
 const pageComponents = {
   home: () => import('@/pages/index/index.vue'),
   lineDetail: () => import('@/pages/line-detail.vue'),
-  stationList: () => import('@/pages/station-list.vue'),
-  stationListIntercity: () => import('@/pages/station-list-intercity.vue'),
-  stationListSuburban: () => import('@/pages/station-list-suburban.vue'),
 };
 
 // 原站点的特殊嵌套路由在新数据模型下的等价去向（保留旧链接与 query 不丢）。
 const LEGACY_NESTED_REDIRECTS = {
   '/metro/3/b4': '/metro/3',
-  '/metro/3/b4/airport-north-haibang': '/stations/metro?direction=dir-3b4-apn2hb',
+  '/metro/3/b4/airport-north-haibang': '/metro/3',
   '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing': '/intercity/guangzhou-zhaoqing',
   '/intercity/guangzhou-zhaoqing/xiaojinkou-zhaoqing/express': '/intercity/guangzhou-zhaoqing',
 };
@@ -99,6 +96,19 @@ export const routes = [
       hidePublicHeader: true,
       noindex: true,
     },
+  },
+  // 已移除的独立站点列表页：直接重定向到干净首页（丢弃 direction 等旧查询参数）
+  {
+    path: '/stations/metro',
+    redirect: () => ({ path: '/', query: {} }),
+  },
+  {
+    path: '/stations/intercity',
+    redirect: () => ({ path: '/', query: {} }),
+  },
+  {
+    path: '/stations/suburban',
+    redirect: () => ({ path: '/', query: {} }),
   },
   {
     path: '/:pathMatch(.*)*',
