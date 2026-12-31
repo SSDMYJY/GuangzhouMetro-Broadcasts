@@ -483,3 +483,181 @@ html {
   background: #2a5aa6;
   color: #ffffff;
 }
+
+/* 站点列表通用卡片与按钮 */
+.station-card {
+  margin: 14px 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 8%);
+}
+
+.station-card__title {
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eef0f3;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.station-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.btnGroup {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.btnGroup button,
+.action-btn {
+  min-width: 110px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background-color: #007aff;
+  color: #ffffff;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.btnGroup .stop-play,
+.action-btn--stop {
+  background-color: #5b6472;
+}
+
+.page-status {
+  margin: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #6b7280;
+  text-align: center;
+}
+
+.page-status--error {
+  color: #c62828;
+}
+
+/* 顶部横向线路图（沿用原样式并转换为 px） */
+.line-map {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 16px 0 12px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e7ebf0;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.line-map__track {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: 100%;
+  padding: 0 18px;
+}
+
+.line-map__station {
+  flex: 0 0 140px;
+  width: 140px;
+  color: #2c405a;
+  text-align: center;
+}
+
+.line-map__labels {
+  display: flex;
+  height: 68px;
+  padding: 0 6px 8px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  white-space: normal;
+}
+
+.line-map__title,
+.line-map__subtitle {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.line-map__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.line-map__subtitle {
+  margin-top: 2px;
+  color: #697386;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.line-map__rail {
+  position: relative;
+  display: flex;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+}
+
+.line-map__connector {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: 100%;
+  height: 3px;
+  background-color: #cfd6df;
+  transform: translateY(-50%);
+}
+
+.line-map__dot {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  background-color: #ffffff;
+  border: 3px solid #8692a6;
+  border-radius: 50%;
+}
+
+.line-map__station--active .line-map__title,
+.line-map__station--active .line-map__subtitle {
+  color: #007aff;
+}
+
+.line-map__station--active .line-map__dot {
+  background-color: #007aff;
+  border-color: #007aff;
+  box-shadow: 0 0 0 4px #e5f1ff;
+}
+
+@media screen and (min-width: 768px) {
+  .station-list-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 8px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 4px 12px;
+  }
+}

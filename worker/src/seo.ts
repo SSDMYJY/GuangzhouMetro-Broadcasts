@@ -1,9 +1,15 @@
 import type { DirectionRow, LineRow } from './types';
 
 const SITE_NAME = '广州/佛山地铁报站模拟器';
-const SITE_DESCRIPTION = '广州/佛山地铁报站信息站，汇总广州地铁与广肇城际的线路与方向资料。';
+const SITE_DESCRIPTION =
+  '广州/佛山地铁报站模拟器，在线试听广州地铁与广肇城际的普通话、粤语与英语站名报站音频。';
 
-const CORE_ROUTES = [{ path: '/', title: '首页' }];
+const CORE_ROUTES = [
+  { path: '/', title: '首页' },
+  { path: '/stations/metro', title: '地铁站点列表' },
+  { path: '/stations/intercity', title: '城际站点列表' },
+  { path: '/stations/suburban', title: '市域站点列表' },
+];
 
 const xmlEscape = (value: string) =>
   value
@@ -60,7 +66,7 @@ export const buildLlmsTxt = (siteUrl: string, items: Array<{ title: string; path
   [
     `# ${SITE_NAME}`,
     '',
-    '> 网站汇总广州地铁与城际报站方向信息，支持按线路浏览方向列表。',
+    '> 网站在线播放广州地铁与城际报站音频，支持普通话、粤语、英语三种语言，可按线路选择方向并逐站播放或停止播放。',
     '',
     '## 内容',
     ...items.map((item) => `- [${item.title}](${siteUrl}${item.path})`),

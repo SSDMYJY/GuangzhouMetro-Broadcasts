@@ -10,9 +10,8 @@
   </router-link>
   <div
     v-else
-    class="direction-card"
-    :class="{ 'direction-card--disabled': disabled }"
-    :style="{ backgroundColor: color, color: textColor }"
+    class="direction-card direction-card--disabled"
+    :style="disabled ? undefined : { backgroundColor: color, color: textColor }"
   >
     <span class="direction-card__cn">{{ titleCn }}</span>
     <span class="direction-card__en">{{ titleEn }}</span>

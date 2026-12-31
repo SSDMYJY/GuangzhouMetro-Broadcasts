@@ -549,10 +549,10 @@ const selectedDirection = computed(() =>
 
 const isIntercityStyle = computed(() => selectedDirection.value?.styleType === 'intercity');
 
-const previewLocation = computed(() => {
-  const line = props.catalog.lines.find((item) => item.id === selectedDirection.value?.lineId);
-  return { path: line?.path || '/' };
-});
+const previewLocation = computed(() => ({
+  path: isIntercityStyle.value ? '/stations/intercity' : '/stations/metro',
+  query: { direction: selectedDirectionId.value },
+}));
 
 const missingAudioCount = computed(() => items.value.filter((row) => !row.audioUrl.trim()).length);
 
