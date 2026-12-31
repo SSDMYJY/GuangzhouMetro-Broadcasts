@@ -117,7 +117,7 @@ const run = async () => {
     build: {
       ssr: path.join(rootDir, 'worker/src/index.ts'),
       outDir: workerOutDir,
-      emptyOutDir: true,
+      emptyOutDir: !workerDevRunning,
       copyPublicDir: false,
       target: 'es2022',
       minify: false,

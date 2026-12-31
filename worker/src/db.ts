@@ -12,10 +12,23 @@ import type {
 } from './types';
 import { ValidationError, normalizeSiteNameKey, parseDestinations } from './validation';
 
+export const resolveLineCodePrefix = (row: LineRow): string => {
+  const explicit = String(row.num || row.emblem || '').trim();
+  if (explicit) return explicit;
+  const name = String(row.name_zh || '').trim();
+  const digits = name.match(/\d+/)?.[0];
+  if (digits) return digits;
+  return name
+    .replace(/(地铁|城际)?号线$/, '')
+    .replace(/(地铁|城际|线)$/, '')
+    .trim();
+};
+
 export const mapLine = (row: LineRow): LineDTO => ({
   id: row.id,
   category: row.category === 'intercity' ? 'intercity' : 'metro',
   num: row.num || '',
+  codePrefix: resolveLineCodePrefix(row),
   emblem: row.emblem || '',
   unit: row.unit || '号线',
   tileEn: row.tile_en || '',
@@ -55,6 +68,7 @@ export const serializeStationItem = (row: StationRow, styleType: string) => ({
   title: row.title,
   subtitle: row.subtitle || '',
   destination: parseDestinations(row.destination),
+  stationNo: row.station_no ?? null,
   siteId: row.site_id ?? null,
   src:
     styleType === 'intercity'
@@ -166,6 +180,18 @@ export const getSiteNameMap = async (db: D1Database) => {
   return new Map((result.results || []).map((row) => [row.id, row.name_zh]));
 };
 
+export const getSiteDetailsMap = async (db: D1Database) => {
+  const result = await db
+    .prepare('SELECT id, name_zh, name_en FROM sites')
+    .all<{ id: string; name_zh: string; name_en: string }>();
+  return new Map(
+    (result.results || []).map((row) => [
+      row.id,
+      { nameZh: row.name_zh, nameEn: row.name_en || '' },
+    ]),
+  );
+};
+
 const runStatements = async (db: D1Database, statements: D1PreparedStatement[], size = 80) => {
   for (let i = 0; i < statements.length; i += size) {
     await db.batch(statements.slice(i, i + size));
@@ -218,7 +244,7 @@ export const ensureSitesForNames = async (
 // siteId === undefined：按站名自动匹配/创建；null：不关联；字符串：绑定指定站点
 export const resolveStationSiteIds = async (
   db: D1Database,
-  items: Array<{ title: string; siteId?: string | null }>,
+  items: Array<{ title: string; subtitle?: string; siteId?: string | null }>,
 ): Promise<Array<string | null>> => {
   const explicitIds = new Set<string>();
   for (const item of items) {
@@ -232,13 +258,43 @@ export const resolveStationSiteIds = async (
     }
   }
 
-  const autoNames = items.filter((item) => item.siteId === undefined).map((item) => item.title);
+  const autoItems = items.filter((item) => item.siteId === undefined);
+  const autoNames = autoItems.map((item) => item.title);
   const autoMap = await ensureSitesForNames(db, autoNames);
+
+  // 自动建站点时顺手补齐英文站名（仅补空值，不覆盖站点管理里已维护的英文名）
+  const englishByKey = new Map<string, string>();
+  for (const item of autoItems) {
+    const key = normalizeSiteNameKey(item.title);
+    const nameEn = String(item.subtitle || '').trim();
+    if (key && nameEn && !englishByKey.has(key)) englishByKey.set(key, nameEn);
+  }
+  if (englishByKey.size) {
+    const now = new Date().toISOString();
+    await runStatements(
+      db,
+      [...englishByKey.entries()].map(([key, nameEn]) =>
+        db
+          .prepare(
+            "UPDATE sites SET name_en = ?, updated_at = ? WHERE name_key = ? AND name_en = ''",
+          )
+          .bind(nameEn, now, key),
+      ),
+    );
+  }
 
   return items.map((item) => {
     if (item.siteId === undefined) return autoMap.get(normalizeSiteNameKey(item.title)) ?? null;
     return item.siteId ?? null;
   });
+};
+
+export const getSiteLineNumberMap = async (db: D1Database, lineId: string) => {
+  const result = await db
+    .prepare('SELECT site_id, station_no FROM site_line_numbers WHERE line_id = ?')
+    .bind(lineId)
+    .all<{ site_id: string; station_no: number }>();
+  return new Map((result.results || []).map((row) => [row.site_id, row.station_no]));
 };
 
 export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
@@ -252,10 +308,12 @@ export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
     db
       .prepare(
         `SELECT si.site_id AS site_id, l.id AS id, l.name_zh AS name_zh, l.num AS num,
-                l.color AS color, l.category AS category, MIN(l.sort_order) AS line_order
+                l.color AS color, l.category AS category, MIN(l.sort_order) AS line_order,
+                MIN(sln.station_no) AS station_no
          FROM station_items si
          INNER JOIN directions d ON d.id = si.direction_id
          INNER JOIN lines l ON l.id = d.line_id
+         LEFT JOIN site_line_numbers sln ON sln.site_id = si.site_id AND sln.line_id = l.id
          WHERE si.site_id IS NOT NULL
          GROUP BY si.site_id, l.id
          ORDER BY si.site_id ASC, line_order ASC, l.name_zh ASC`,
@@ -267,6 +325,7 @@ export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
         num: string;
         color: string;
         category: string;
+        station_no: number | null;
       }>(),
   ]);
 
@@ -280,6 +339,7 @@ export const listAdminSites = async (db: D1Database): Promise<SiteDTO[]> => {
       num: row.num,
       color: row.color,
       category: row.category === 'intercity' ? 'intercity' : 'metro',
+      stationNo: row.station_no ?? null,
     });
     linesBySite.set(row.site_id, list);
   }

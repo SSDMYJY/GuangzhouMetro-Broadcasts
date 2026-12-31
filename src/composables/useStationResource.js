@@ -8,6 +8,7 @@ export function useStationResource() {
   const initialPayload = getCurrentInstance() ? inject(STATIONS_INJECTION_KEY, null) : null;
   const hasPrefetched = Boolean(initialPayload && initialPayload.directionId);
   const stationRes = ref(hasPrefetched ? initialPayload.items || [] : []);
+  const lineInfo = ref(hasPrefetched ? initialPayload.line || null : null);
   const loading = ref(false);
   const errorMessage = ref(
     hasPrefetched && !(initialPayload.items || []).length ? '当前方向暂未录入报站数据' : '',
@@ -20,6 +21,7 @@ export function useStationResource() {
     if (initialPayload.directionId !== directionId) return null;
     prefetchedConsumed = true;
     stationRes.value = initialPayload.items || [];
+    lineInfo.value = initialPayload.line || null;
     errorMessage.value = stationRes.value.length ? '' : '当前方向暂未录入报站数据';
     loading.value = false;
     return initialPayload.direction || { styleType: '' };
@@ -50,12 +52,14 @@ export function useStationResource() {
       const data = await fetchPublicDirectionStations(directionId, keywords);
       const list = Array.isArray(data?.stationRes) ? data.stationRes : [];
       stationRes.value = list;
+      lineInfo.value = data?.line || null;
       if (!list.length) {
         errorMessage.value = '当前方向暂未录入报站数据';
       }
       return data?.direction || null;
     } catch (error) {
       stationRes.value = [];
+      lineInfo.value = null;
       errorMessage.value = error?.message || '报站资源加载失败，请检查网络后刷新重试';
     } finally {
       loading.value = false;
@@ -65,6 +69,7 @@ export function useStationResource() {
 
   return {
     stationRes,
+    lineInfo,
     loading,
     errorMessage,
     loadStations,

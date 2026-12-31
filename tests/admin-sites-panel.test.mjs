@@ -13,6 +13,7 @@ describe('admin SitesPanel offline render', () => {
     expect(html).toContain('新增站点');
     expect(html).toContain('补建未关联条目');
     expect(html).toContain('全部途经线路');
+    expect(html).toContain('编号管理');
     expect(html).toContain('1号线');
     expect(html).toContain('<svg');
     expect(html).not.toContain('⏳');

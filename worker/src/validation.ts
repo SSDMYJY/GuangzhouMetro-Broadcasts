@@ -206,6 +206,20 @@ export const validateSiteInput = (body: unknown) => {
   };
 };
 
+const parseStationNo = (value: unknown): number | null | undefined => {
+  if (value === undefined) return undefined;
+  if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  if (!/^\d+$/.test(text)) {
+    throw new ValidationError('车站顺序编号需为 1–999 的整数（线路号由系统自动读取，无需填写）');
+  }
+  const num = Number(text);
+  if (!Number.isInteger(num) || num < 1 || num > 999) {
+    throw new ValidationError('车站顺序编号需为 1–999 的整数');
+  }
+  return num;
+};
+
 const parseStationSiteId = (value: unknown): string | null | undefined => {
   if (value === undefined) return undefined;
   if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
@@ -247,6 +261,7 @@ export const validateStationInput = (body: unknown): NormalizedStationInput => {
     audioUrl,
     arrivedAudioUrl,
     sortOrder: intValue(record.sortOrder ?? record.sort_order, 0),
+    stationNo: parseStationNo('stationNo' in record ? record.stationNo : record.station_no),
     siteId: parseStationSiteId('siteId' in record ? record.siteId : record.site_id),
   };
 };
@@ -258,4 +273,30 @@ export const validateStationBatch = (body: unknown) => {
   const items = (body as { items: unknown[] }).items;
   if (items.length > 500) throw new ValidationError('单个方向最多保存 500 条车站记录');
   return items.map(validateStationInput);
+};
+
+export const validateSiteLineNumbersBody = (body: unknown) => {
+  if (!body || typeof body !== 'object' || !Array.isArray((body as { items?: unknown }).items)) {
+    throw new ValidationError('线路编号参数需包含 items 数组');
+  }
+  const rawItems = (body as { items: unknown[] }).items;
+  if (rawItems.length > 2000) throw new ValidationError('单条线路最多设置 2000 个站点编号');
+
+  const seenSites = new Set<string>();
+  const seenNumbers = new Set<number>();
+  return rawItems.map((raw) => {
+    const record = asRecord(raw, '站点编号项');
+    const siteId = typeof record.siteId === 'string' ? record.siteId.trim() : '';
+    if (!siteId || !isValidId(siteId)) throw new ValidationError('站点 ID 格式不正确');
+    if (seenSites.has(siteId)) throw new ValidationError('同一线路中站点 ID 重复');
+    seenSites.add(siteId);
+
+    const stationNo = parseStationNo('stationNo' in record ? record.stationNo : record.station_no);
+    if (stationNo == null) throw new ValidationError('站点编号不能为空，需为 1–999 的整数');
+    if (seenNumbers.has(stationNo)) {
+      throw new ValidationError(`编号 ${stationNo} 重复：同一线路内不同站点的编号不能重复`);
+    }
+    seenNumbers.add(stationNo);
+    return { siteId, stationNo };
+  });
 };

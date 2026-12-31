@@ -191,6 +191,7 @@ export async function renderBodyAndMeta({ url, catalog, siteUrl = '', stationsDa
           directionId: stationsData.directionId,
           items: stationsData.items || [],
           direction: stationsData.direction || null,
+          line: stationsData.line || null,
         }
       : null,
   };

@@ -21,16 +21,16 @@
     </div>
 
     <div class="adm-table-wrap">
-      <table class="adm-table">
+      <table class="adm-table lines-table">
         <thead>
           <tr>
-            <th style="width: 92px">排序</th>
-            <th>线路</th>
-            <th>类型 / 状态</th>
-            <th>前台路径</th>
-            <th>方向数</th>
-            <th>启用</th>
-            <th style="text-align: right">操作</th>
+            <th style="width: 84px">排序</th>
+            <th style="width: 290px">线路</th>
+            <th style="width: 118px">类型 / 状态</th>
+            <th style="width: 165px">前台路径</th>
+            <th style="width: 68px">方向数</th>
+            <th style="width: 76px">启用</th>
+            <th style="width: 220px; text-align: right">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -59,7 +59,11 @@
             </td>
             <td data-label="线路">
               <div class="line-cell">
-                <div class="line-card-preview" @click.prevent>
+                <div
+                  class="line-card-preview"
+                  :class="{ 'line-card-preview--intercity': line.category === 'intercity' }"
+                  @click.prevent
+                >
                   <HomeLineCard :line="line" />
                 </div>
                 <div>
@@ -520,13 +524,44 @@ const saveLine = async () => {
 .line-cell {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-width: 220px;
+  gap: 10px;
+  min-width: 0;
 }
 
+.line-cell > div:last-child {
+  min-width: 0;
+}
+
+.line-cell .adm-muted {
+  overflow-wrap: anywhere;
+}
+
+.lines-table {
+  table-layout: fixed;
+}
+
+/* 后台表格内复用 HomeLineCard，整体等比缩放 0.65 保持原始比例，避免撑宽「线路」列（首页尺寸不变） */
 .line-card-preview {
   flex-shrink: 0;
+  width: calc(147.5px * 0.65);
+  height: calc(4.5834rem * 0.65);
+  overflow: hidden;
   cursor: default;
+}
+
+.line-card-preview--intercity {
+  width: calc(327.5px * 0.65);
+}
+
+.line-card-preview :deep(.line-tile) {
+  transform-origin: top left;
+  transform: scale(0.65);
+  pointer-events: none;
+}
+
+.line-card-preview :deep(.line-tile:not(.line-tile--disabled):hover) {
+  transform: scale(0.65);
+  box-shadow: none;
 }
 
 .preview-stage {

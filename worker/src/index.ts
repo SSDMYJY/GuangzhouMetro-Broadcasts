@@ -255,6 +255,7 @@ const handlePageRequest = async (request: Request, pathname: string, env: Env) =
           directionId: prefetch.directionId,
           items: payload?.stationRes || [],
           direction: payload?.direction || null,
+          line: payload?.line || null,
         };
       } catch (error) {
         console.error('SSR 预取车站列表失败：', error);

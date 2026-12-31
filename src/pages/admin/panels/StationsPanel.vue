@@ -65,6 +65,10 @@
           </button>
         </div>
         <div class="adm-toolbar__group">
+          <label class="dest-toggle" title="仅兼容带 key1/key2 的旧链接筛选使用，默认隐藏">
+            <input v-model="showDestination" type="checkbox" />
+            显示过滤关键词
+          </label>
           <button type="button" class="adm-btn adm-btn--sm" @click="$emit('manage-sites')">
             <AdminIcon name="pin" />
             站点管理
@@ -88,28 +92,43 @@
         >
       </div>
       <div v-if="errorMessage" class="adm-alert adm-alert--error">{{ errorMessage }}</div>
+      <p class="adm-muted station-no-tip">
+        车站编号与中、英文站名统一在「站点管理」维护，此处只读展示（编号在同线路
+        {{ selectedLinePrefix || '—' }}
+        的所有方向共用）。改站名请点上方「站点管理」；手动改号或「一键反向编号」请前往
+        <button type="button" class="station-no-renumber" @click="goSiteNumbers">
+          站点管理 → 编号管理</button
+        >。
+      </p>
 
       <div class="adm-table-wrap stations-table-wrap">
         <table class="adm-table stations-table">
           <thead>
             <tr>
               <th style="width: 96px">顺序</th>
-              <th style="min-width: 120px">中文站名</th>
-              <th style="min-width: 140px">英文站名</th>
+              <th style="width: 86px">车站编号</th>
+              <th style="width: 96px">中文站名</th>
+              <th style="width: 132px">英文站名</th>
               <th style="min-width: 200px">关联站点（换乘）</th>
-              <th style="min-width: 180px">过滤关键词 destination</th>
+              <th v-if="showDestination" style="min-width: 180px">过滤关键词 destination</th>
               <th :style="{ minWidth: isIntercityStyle ? '440px' : '280px' }">音频链接（URL）</th>
               <th style="width: 120px">试听 / 删除</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="loadingItems">
-              <td colspan="7" style="text-align: center; padding: 30px; color: #64748b">
+              <td
+                :colspan="showDestination ? 8 : 7"
+                style="text-align: center; padding: 30px; color: #64748b"
+              >
                 正在加载车站…
               </td>
             </tr>
             <tr v-else-if="!items.length">
-              <td colspan="7" style="text-align: center; padding: 30px; color: #64748b">
+              <td
+                :colspan="showDestination ? 8 : 7"
+                style="text-align: center; padding: 30px; color: #64748b"
+              >
                 当前方向还没有车站记录，可点击「添加车站」逐条录入，或使用上方「从 JSON URL
                 导入」批量导入。
               </td>
@@ -148,21 +167,18 @@
                     </button>
                   </div>
                 </td>
+                <td data-label="车站编号">
+                  <span class="station-code-readonly">{{ fullStationCode(row) }}</span>
+                </td>
                 <td data-label="中文站名">
-                  <input
-                    v-model="row.title"
-                    class="adm-input"
-                    placeholder="如：机场北"
-                    @input="dirty = true"
-                  />
+                  <span class="station-name-readonly station-name-zh">{{
+                    rowDisplayNameZh(row) || '—'
+                  }}</span>
                 </td>
                 <td data-label="英文站名">
-                  <input
-                    v-model="row.subtitle"
-                    class="adm-input"
-                    placeholder="如：Airport North"
-                    @input="dirty = true"
-                  />
+                  <span class="station-name-readonly station-name-en">{{
+                    rowDisplayNameEn(row) || '—'
+                  }}</span>
                 </td>
                 <td data-label="关联站点（换乘）">
                   <select
@@ -185,7 +201,7 @@
                     保存时按站名自动归并
                   </div>
                 </td>
-                <td data-label="过滤关键词 destination">
+                <td v-if="showDestination" data-label="过滤关键词 destination">
                   <input
                     v-model="row.destinationText"
                     class="adm-input"
@@ -510,6 +526,7 @@ const selectedLineId = ref('');
 const selectedDirectionId = ref('');
 const items = ref([]);
 const loadingItems = ref(false);
+const showDestination = ref(false);
 const saving = ref(false);
 const dirty = ref(false);
 const errorMessage = ref('');
@@ -549,12 +566,38 @@ const selectedDirection = computed(() =>
 
 const isIntercityStyle = computed(() => selectedDirection.value?.styleType === 'intercity');
 
+const selectedLine = computed(() =>
+  props.catalog.lines.find((line) => line.id === selectedLineId.value),
+);
+const selectedLinePrefix = computed(() =>
+  String(
+    selectedLine.value?.codePrefix || selectedLine.value?.num || selectedLine.value?.emblem || '',
+  ).trim(),
+);
+
 const previewLocation = computed(() => ({
   path: isIntercityStyle.value ? '/stations/intercity' : '/stations/metro',
   query: { direction: selectedDirectionId.value },
 }));
 
 const missingAudioCount = computed(() => items.value.filter((row) => !row.audioUrl.trim()).length);
+
+const normalizeStationNoDraft = (raw) => {
+  if (raw === undefined || raw === null || raw === '') return '';
+  const text = String(raw).trim();
+  const suffix = text.includes('-') ? text.split('-').pop() : text;
+  return /^\d+$/.test(suffix) ? String(Number(suffix)) : text;
+};
+
+const formatStationSeq = (value) => {
+  const num = Number(value);
+  return Number.isInteger(num) && num > 0 ? String(num).padStart(2, '0') : '';
+};
+
+const fullStationCode = (row) => {
+  if (!row.stationNo) return '—';
+  return `${selectedLinePrefix.value || '线路'}-${formatStationSeq(row.stationNo)}`;
+};
 
 const toRow = (raw) => {
   const src = raw.src;
@@ -568,6 +611,7 @@ const toRow = (raw) => {
   return {
     _key: nextKey(),
     id: raw.id || undefined,
+    stationNo: normalizeStationNoDraft(raw.stationNo ?? raw.station_no ?? raw.stationCode),
     title: raw.title || '',
     subtitle: raw.subtitle || '',
     destinationText: dest,
@@ -592,6 +636,16 @@ const rowSiteSelectValue = (row) => {
   return row.siteId || SITE_NONE;
 };
 
+const matchedSiteForRow = (row) =>
+  row.siteId ? sites.value.find((site) => site.id === row.siteId) || null : null;
+
+const rowDisplayNameZh = (row) => matchedSiteForRow(row)?.nameZh || row.title || '';
+const rowDisplayNameEn = (row) => {
+  const site = matchedSiteForRow(row);
+  if (site) return site.nameEn || row.subtitle || '';
+  return row.subtitle || '';
+};
+
 const onRowSiteChange = (row, value) => {
   if (value === SITE_AUTO) {
     row.siteId = undefined;
@@ -600,8 +654,13 @@ const onRowSiteChange = (row, value) => {
     row.siteId = null;
     row.siteName = '';
   } else {
+    const site = sites.value.find((item) => item.id === value);
     row.siteId = value;
-    row.siteName = sites.value.find((site) => site.id === value)?.nameZh || '';
+    row.siteName = site?.nameZh || '';
+    if (site) {
+      row.title = site.nameZh;
+      if (site.nameEn) row.subtitle = site.nameEn;
+    }
   }
   dirty.value = true;
 };
@@ -679,8 +738,16 @@ const togglePreview = async (row) => {
 };
 
 const addBlankRow = () => {
+  const used = new Set(
+    items.value
+      .map((row) => Number(row.stationNo))
+      .filter((num) => Number.isInteger(num) && num > 0),
+  );
+  let nextNo = items.value.length + 1;
+  while (used.has(nextNo)) nextNo += 1;
   items.value.push({
     _key: nextKey(),
+    stationNo: String(nextNo),
     title: '',
     subtitle: '',
     destinationText: '',
@@ -716,17 +783,38 @@ const removeRow = (index) => {
 };
 
 const appendOrReplaceRows = (rawItems, mode) => {
-  const mapped = rawItems.map((item) => toRow({ ...item, id: undefined }));
-  items.value = mode === 'replace' ? mapped : [...items.value, ...mapped];
+  const mapped = rawItems.map((item) =>
+    toRow({
+      ...item,
+      id: undefined,
+      stationNo: mode === 'append' ? null : (item.stationNo ?? item.station_no),
+    }),
+  );
+  const combined = mode === 'replace' ? mapped : [...items.value, ...mapped];
+  const used = new Set(
+    combined.map((row) => Number(row.stationNo)).filter((num) => Number.isInteger(num) && num > 0),
+  );
+  let candidate = 1;
+  for (const row of combined) {
+    if (row.stationNo !== '') continue;
+    while (used.has(candidate)) candidate += 1;
+    row.stationNo = String(candidate);
+    used.add(candidate);
+  }
+  items.value = combined;
   dirty.value = true;
+};
+
+const goSiteNumbers = () => {
+  emit('manage-sites', { lineId: selectedLineId.value, openNumbers: true });
 };
 
 const saveBatch = async () => {
   errorMessage.value = '';
   for (let i = 0; i < items.value.length; i += 1) {
     const row = items.value[i];
-    if (!row.title.trim()) {
-      errorMessage.value = `第 ${i + 1} 行未填写中文站名`;
+    if (!rowDisplayNameZh(row).trim()) {
+      errorMessage.value = `第 ${i + 1} 行没有可用站名，请在「关联站点」列选择站点（新站名请先在「站点管理」新增）`;
       return;
     }
     for (const url of [row.audioUrl, row.arrivedAudioUrl]) {
@@ -740,8 +828,9 @@ const saveBatch = async () => {
   const payload = items.value.map((row) => {
     const item = {
       id: row.id,
-      title: row.title.trim(),
-      subtitle: row.subtitle.trim(),
+      stationNo: String(row.stationNo ?? '').trim() ? Number(row.stationNo) : null,
+      title: rowDisplayNameZh(row).trim(),
+      subtitle: rowDisplayNameEn(row).trim(),
       destination: row.destinationText
         .split(',')
         .map((part) => part.trim())
@@ -860,6 +949,7 @@ const parseTextToStations = (text) => {
     if (!row.title) throw new Error('存在缺少 title（中文站名）的记录');
     return {
       title: row.title,
+      stationNo: row.stationNo || undefined,
       subtitle: row.subtitle,
       destination: row.destinationText
         ? row.destinationText
@@ -955,6 +1045,56 @@ onUnmounted(() => {
   font-size: 0.8rem;
   color: #475569;
   flex-shrink: 0;
+}
+
+.station-no-tip {
+  margin: 8px 0 12px;
+  font-size: 0.84rem;
+}
+
+.dest-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.86rem;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+}
+
+.station-no-renumber {
+  padding: 0;
+  color: #1d4ed8;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.station-code-readonly {
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.station-name-readonly {
+  font-weight: 500;
+  color: #0f172a;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.station-name-zh {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.station-name-en {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 0.86rem;
 }
 
 .site-bind-select {

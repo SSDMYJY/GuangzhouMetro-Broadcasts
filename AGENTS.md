@@ -10,6 +10,7 @@
 - **数据与音频边界**：
   - 线路、方向卡片、车站报站条目全部存 D1；浏览器通过 `/api/public/*` 读取，后台通过 `/api/admin/*` 维护。
   - 音频**只存 URL**，不存文件、二进制或 base64，不引入 R2。`audio_url` 为报站/播放链接，`arrived_audio_url` 为城际到站链接（为空时服务端回退到报站链接）。
+  - 车站编号与中、英文站名均归属「站点管理」统一管理：编号按「站点 × 线路」存 `site_line_numbers`（同一线路跨方向共享），站名存 `sites.name_zh`/`name_en`（站点改名同步关联行缓存，后台与公开车站接口对绑定行优先输出站点标准名）；「车站与音频」中编号和站名全部只读展示，只编辑顺序、关联站点与音频（`destination` 过滤列默认隐藏、工具栏勾选「显示过滤关键词」可编辑，值随批量保存原样保留以兼容带 `key1`/`key2` 的旧链接）。后台在「站点管理 → 编号管理」（`/api/admin/lines/:lineId/station-numbers`）按线路编辑、重排或一键反向编号（只倒转数字、不移动站点顺序）。线路号前缀由 `mapLine` 输出的 `codePrefix`（优先 `num`/`emblem`，为空从 `name_zh` 提取）拼接 `线路号-两位顺序号`（如 `1-03`、`11-22`）。顶部胶囊线路图由 `src/components/StationLineMap.vue` 绘制，描边、分隔线与连线统一用 `lines.color`，换乘色标取关联其他线路的颜色。
   - 不随意引入 KV、Durable Objects 等新存储组件；确有需求先征得用户同意。
 - 部署到 Cloudflare 前，`wrangler.toml` 中的 `database_id` 必须是 `wrangler d1 create gzmtr-broadcast-db` 创建后的真实 ID，不能保留占位 UUID。
 

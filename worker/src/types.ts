@@ -62,6 +62,7 @@ export interface StationRow {
   audio_url: string;
   arrived_audio_url: string;
   sort_order: number;
+  station_no: number | null;
   site_id: string | null;
   created_at: string;
   updated_at: string;
@@ -82,6 +83,7 @@ export interface SiteLineSummary {
   num: string;
   color: string;
   category: 'metro' | 'intercity';
+  stationNo?: number | null;
 }
 
 export interface SiteDTO {
@@ -98,6 +100,7 @@ export interface LineDTO {
   id: string;
   category: 'metro' | 'intercity';
   num: string;
+  codePrefix: string;
   emblem: string;
   unit: string;
   tileEn: string;
@@ -132,5 +135,6 @@ export interface NormalizedStationInput {
   audioUrl: string;
   arrivedAudioUrl: string;
   sortOrder: number;
+  stationNo?: number | null;
   siteId?: string | null;
 }

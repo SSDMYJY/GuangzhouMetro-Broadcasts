@@ -125,6 +125,13 @@ export const adminApi = {
       body: { targetSiteId },
     }),
   syncSites: () => adminRequest('/api/admin/sites/sync', { method: 'POST' }),
+  getLineStationNumbers: (lineId) =>
+    adminRequest(`/api/admin/lines/${encodeURIComponent(lineId)}/station-numbers`),
+  saveLineStationNumbers: (lineId, items) =>
+    adminRequest(`/api/admin/lines/${encodeURIComponent(lineId)}/station-numbers`, {
+      method: 'PUT',
+      body: { items },
+    }),
   updateStationItemSite: (itemId, siteId) =>
     adminRequest(`/api/admin/station-items/${encodeURIComponent(itemId)}/site`, {
       method: 'PUT',

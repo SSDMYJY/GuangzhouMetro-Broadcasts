@@ -85,11 +85,12 @@
           :preferred-direction-id="preferredDirectionId"
           @notify="showToast"
           @refresh="onDataChanged"
-          @manage-sites="switchTab('sites')"
+          @manage-sites="openSiteNumbers"
         />
         <SitesPanel
           v-else-if="activeTab === 'sites'"
           :catalog="catalog"
+          :preferred-number-line-id="preferredNumberLineId"
           @notify="showToast"
           @refresh="onDataChanged"
           @manage-direction="openStations"
@@ -131,6 +132,7 @@ const tabs = [
 
 const activeTab = ref('overview');
 const preferredDirectionId = ref('');
+const preferredNumberLineId = ref('');
 const catalog = ref({
   lines: [],
   directions: [],
@@ -178,6 +180,11 @@ const switchTab = (key) => {
 const openStations = (directionId) => {
   preferredDirectionId.value = directionId;
   activeTab.value = 'stations';
+};
+
+const openSiteNumbers = (payload) => {
+  preferredNumberLineId.value = payload?.openNumbers ? payload.lineId || '' : '';
+  switchTab('sites');
 };
 
 onMounted(() => {
