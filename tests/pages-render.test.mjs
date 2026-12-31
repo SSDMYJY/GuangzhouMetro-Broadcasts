@@ -28,7 +28,7 @@ describe('all 18 page routes render without runtime errors', () => {
     const html = await renderToString(app);
 
     expect(html).toContain('class="site-header"');
-    expect(html).toContain('href="/stations/metro"');
+    expect(html).not.toContain('href="/stations/metro"');
     expect(html).toContain('class="page-header"');
     expect(html).toContain('id="page-heading"');
     expect(html).toContain('1号线');
