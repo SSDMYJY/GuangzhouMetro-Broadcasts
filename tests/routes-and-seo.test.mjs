@@ -72,6 +72,39 @@ describe('routes and SEO configuration', () => {
     expect(adminRoute.meta.hidePublicHeader).toBe(true);
   });
 
+  it('supports admin sub-page routes, refresh-safe URLs and invalid tab fallback', async () => {
+    for (const tab of [
+      'overview',
+      'notice',
+      'lines',
+      'directions',
+      'stations',
+      'sites',
+      'backup',
+    ]) {
+      const resolved = router.resolve(`/admin/${tab}`);
+      expect(resolved.name).toBe('admin');
+      expect(resolved.meta.noindex).toBe(true);
+      expect(resolved.meta.hidePublicHeader).toBe(true);
+      expect(resolved.meta.showPageHeader).toBe(false);
+      expect(resolved.redirectedFrom).toBeUndefined();
+    }
+
+    await router.push('/admin/lines');
+    await router.isReady();
+    expect(router.currentRoute.value.path).toBe('/admin/lines');
+
+    await router.push('/admin');
+    expect(router.currentRoute.value.path).toBe('/admin/overview');
+
+    await router.push('/admin/not-exist-tab');
+    expect(router.currentRoute.value.path).toBe('/admin/overview');
+
+    await router.push('/admin/stations?direction=dir-1');
+    expect(router.currentRoute.value.path).toBe('/admin/stations');
+    expect(router.currentRoute.value.query.direction).toBe('dir-1');
+  });
+
   it('emits static _headers only and OG tags, leaving SEO files to the Worker', () => {
     const emitted = {};
     const plugin = seoFilesPlugin('https://example.test');

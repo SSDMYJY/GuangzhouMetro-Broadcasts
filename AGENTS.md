@@ -83,11 +83,12 @@
 - 后台新建线路**无需新增路由文件**：通用页配合 `/metro/:pathMatch(.*)+` 和 `/intercity/:pathMatch(.*)+` 动态路由承接。不要为每条线路恢复单独的 `src/pages/lineX/...vue` 页面。
 - 旧链接兼容必须保留：`/pages/...` 旧路径透传 query 重定向；历史嵌套路由（如 `/metro/3/b4`、机场北—海傍旧直达页、广肇旧子路径）按 `src/router/index.js` 中 `LEGACY_NESTED_REDIRECTS` 映射跳转。
 - 方向卡片跳车站列表用 `?direction=<directionId>`；车站页参数必须经过 `src/utils/station-params.js` 白名单过滤，禁止把任意用户输入拼进文件路径。
-- 路由 meta 约定：`showPageHeader`、`hidePublicHeader`、`noindex`。`/admin` 必须保持 `hidePublicHeader: true` 与 `noindex: true`，`PageHeader` 不应出现在首页和 `/admin`。
+- 路由 meta 约定：`showPageHeader`、`hidePublicHeader`、`noindex`。`/admin` 及子路由必须保持 `hidePublicHeader: true` 与 `noindex: true`，`PageHeader` 不应出现在首页和 `/admin`。
+- 后台子页面使用 `/admin/:tab` 路径路由（`overview`/`notice`/`lines`/`directions`/`stations`/`sites`/`backup`），`/admin` 重定向到 `/admin/overview`，非法 `tab` 回退概览；tab 清单位于 `src/pages/admin/tabs.js`。跨面板联动通过 query 传递（`/admin/stations?direction=<id>`、`/admin/sites?numbers=<lineId>`），不要用仅内存中的 tab 状态，保证刷新与浏览器前进后退不丢位置。
 
 ### SSG + 动态 SSR 约定
 
-- **渲染分工**：构建期对 `/` 与初始已上线线路 `path` 预渲染片段到 `dist/_prerendered.json`；Worker 对无查询参数的命中路径直接组装 HTML（`X-Render-Mode: ssg`）。后台新建线路、带查询参数的车站页等由 Worker 实时 SSR（`X-Render-Mode: ssr`），渲染异常回退纯 CSR 壳（`csr-fallback`），禁止把渲染错误页面当成功结果写入构建产物。`/admin` 不走 SSR，只返回带 `noindex, nofollow` 的空壳。
+- **渲染分工**：构建期对 `/` 与初始已上线线路 `path` 预渲染片段到 `dist/_prerendered.json`；Worker 对无查询参数的命中路径直接组装 HTML（`X-Render-Mode: ssg`）。后台新建线路、带查询参数的车站页等由 Worker 实时 SSR（`X-Render-Mode: ssr`），渲染异常回退纯 CSR 壳（`csr-fallback`），禁止把渲染错误页面当成功结果写入构建产物。`/admin` 与 `/admin/*` 不走 SSR，只返回带 `noindex, nofollow` 的空壳。
 - **构建入口**：`wrangler.toml` 的 `main` 必须指向 `dist-worker/index.js`（由 `scripts/build-ssr.mjs` 用 Vite + `@vitejs/plugin-vue` 预编译，含 `codeSplitting: false` 单文件内联），不要改回直接指向含 `.vue` 引用的源码入口（wrangler esbuild 无法编译 `.vue`，且拆 chunk 会导致 `vue` 实例分裂、`inject` 失效）。
 - **状态隔离**：`useCatalog` 在 SSR 下通过 `createCatalogStore` + `CATALOG_INJECTION_KEY` 按请求 `provide/inject` 隔离，禁止在模块顶层直接改共享单例的 `ref`（会跨请求串数据）。车站 SSR 预取必须走 `getPublicDirectionStations`（与公开接口一致地包装加密音频票据），返回页必须带 `Cache-Control: private, no-store` 防止票据进 CDN 缓存；初始数据 JSON 通过 `<` 转义防 `</script>` 注入并放在 `#app` 外层相邻 `<script>` 中，避免水合节点不匹配。
 

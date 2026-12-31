@@ -29,17 +29,16 @@
 
     <div class="admin-body">
       <aside class="admin-sidebar" aria-label="后台功能导航">
-        <button
+        <router-link
           v-for="tab in tabs"
           :key="tab.key"
-          type="button"
+          :to="`/admin/${tab.key}`"
           class="admin-nav-item"
           :class="{ 'admin-nav-item--active': activeTab === tab.key }"
-          @click="switchTab(tab.key)"
         >
           <AdminIcon :name="tab.icon" />
           <span>{{ tab.label }}</span>
-        </button>
+        </router-link>
       </aside>
 
       <main class="admin-content">
@@ -106,7 +105,8 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from './AdminIcon.vue';
 import OverviewPanel from './panels/OverviewPanel.vue';
 import NoticePanel from './panels/NoticePanel.vue';
@@ -115,24 +115,23 @@ import DirectionsPanel from './panels/DirectionsPanel.vue';
 import StationsPanel from './panels/StationsPanel.vue';
 import SitesPanel from './panels/SitesPanel.vue';
 import BackupPanel from './panels/BackupPanel.vue';
+import { ADMIN_TABS } from './tabs';
 import { adminApi } from '@/api/admin-api';
 import { useCatalog } from '@/composables/useCatalog';
 
 defineEmits(['logout']);
 
-const tabs = [
-  { key: 'overview', label: '概览', icon: 'home' },
-  { key: 'notice', label: '公告设置', icon: 'bell' },
-  { key: 'lines', label: '线路管理', icon: 'edit' },
-  { key: 'directions', label: '方向管理', icon: 'copy' },
-  { key: 'stations', label: '车站与音频', icon: 'play' },
-  { key: 'sites', label: '站点管理', icon: 'pin' },
-  { key: 'backup', label: '备份与恢复', icon: 'download' },
-];
+const route = useRoute();
+const router = useRouter();
+const tabs = ADMIN_TABS;
 
-const activeTab = ref('overview');
-const preferredDirectionId = ref('');
-const preferredNumberLineId = ref('');
+const activeTab = computed(() => String(route.params.tab || 'overview'));
+const preferredDirectionId = computed(() =>
+  typeof route.query.direction === 'string' ? route.query.direction : '',
+);
+const preferredNumberLineId = computed(() =>
+  typeof route.query.numbers === 'string' ? route.query.numbers : '',
+);
 const catalog = ref({
   lines: [],
   directions: [],
@@ -174,22 +173,33 @@ const showToast = (message) => {
 };
 
 const switchTab = (key) => {
-  activeTab.value = key;
+  if (activeTab.value !== key) {
+    router.push(`/admin/${key}`);
+  }
 };
 
 const openStations = (directionId) => {
-  preferredDirectionId.value = directionId;
-  activeTab.value = 'stations';
+  router.push({
+    path: '/admin/stations',
+    query: directionId ? { direction: directionId } : {},
+  });
 };
 
 const openSiteNumbers = (payload) => {
-  preferredNumberLineId.value = payload?.openNumbers ? payload.lineId || '' : '';
-  switchTab('sites');
+  const lineId = payload?.openNumbers ? payload.lineId || '' : '';
+  router.push({
+    path: '/admin/sites',
+    query: lineId ? { numbers: lineId } : {},
+  });
 };
 
 onMounted(() => {
   loadCatalogData();
   refreshPublicCatalog({ force: true });
+});
+
+onUnmounted(() => {
+  if (toastTimer) clearTimeout(toastTimer);
 });
 </script>
 
@@ -274,6 +284,7 @@ onMounted(() => {
   font-weight: 500;
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
 }
 
 .admin-nav-item:hover {

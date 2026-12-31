@@ -266,5 +266,13 @@ describe('Worker HTML rendering routing (SSG / SSR / admin)', () => {
     const adminHtml = await adminPage.text();
     expect(adminHtml).toContain('content="noindex, nofollow"');
     expect(adminHtml).toContain('<div id="app"></div>');
+
+    const adminSubPage = await callWorker('/admin/lines');
+    expect(adminSubPage.status).toBe(200);
+    expect(adminSubPage.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(adminSubPage.headers.get('x-render-mode')).toBeNull();
+    const adminSubHtml = await adminSubPage.text();
+    expect(adminSubHtml).toContain('content="noindex, nofollow"');
+    expect(adminSubHtml).toContain('<div id="app"></div>');
   });
 });

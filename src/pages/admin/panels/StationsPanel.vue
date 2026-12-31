@@ -707,8 +707,8 @@ const selectDirectionById = (id) => {
 };
 
 watch(
-  () => props.preferredDirectionId,
-  (id) => {
+  [() => props.preferredDirectionId, () => props.catalog.directions],
+  ([id]) => {
     if (id) selectDirectionById(id);
   },
   { immediate: true },

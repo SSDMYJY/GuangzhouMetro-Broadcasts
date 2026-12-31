@@ -6,6 +6,7 @@ import {
   SITE_DESCRIPTION,
 } from './route-manifest';
 import { useCatalog } from '@/composables/useCatalog';
+import { ADMIN_TABS, ADMIN_TAB_KEYS } from '@/pages/admin/tabs';
 
 const pageComponents = {
   home: () => import('@/pages/index/index.vue'),
@@ -91,6 +92,16 @@ export const routes = [
   ...legacyNestedRoutes,
   {
     path: '/admin',
+    redirect: '/admin/overview',
+    meta: {
+      title: '后台管理',
+      showPageHeader: false,
+      hidePublicHeader: true,
+      noindex: true,
+    },
+  },
+  {
+    path: `/admin/:tab(${Array.from(ADMIN_TAB_KEYS).join('|')})`,
     name: 'admin',
     component: () => import('@/pages/admin/AdminRoot.vue'),
     meta: {
@@ -99,6 +110,10 @@ export const routes = [
       hidePublicHeader: true,
       noindex: true,
     },
+  },
+  {
+    path: '/admin/:pathMatch(.*)*',
+    redirect: '/admin/overview',
   },
   {
     path: '/:pathMatch(.*)*',
@@ -136,6 +151,10 @@ export const createAppRouter = ({ catalogStore } = {}) => {
   router.afterEach((to) => {
     if (typeof document === 'undefined') return;
     let title = to.meta.fullTitle || `${to.meta.title} - ${SITE_NAME}`;
+    if (to.matched.some((record) => record.path.startsWith('/admin'))) {
+      const tab = ADMIN_TABS.find((item) => item.key === to.params.tab);
+      if (tab && tab.key !== 'overview') title = `${tab.label} - 后台管理 - ${SITE_NAME}`;
+    }
     if (to.meta.dynamicLine) {
       const { findLineByRoutePath } = catalogStore || useCatalog();
       const line = findLineByRoutePath(to.path);
