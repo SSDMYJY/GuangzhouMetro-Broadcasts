@@ -1,39 +1,36 @@
 <template>
   <svg
     class="hero-map__svg"
-    viewBox="0 0 440 292"
+    :viewBox="HERO_NETWORK_VIEW_BOX"
     role="presentation"
     aria-hidden="true"
     focusable="false"
   >
-    <g
-      transform="translate(-113.437 -4.081) scale(0.19246 0.15264)"
-      fill="none"
-      stroke-width="16"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <g
+    <g fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+      <path
         v-for="line in HERO_NETWORK_LINES"
         :key="line.id"
         :data-line="line.name"
+        :d="line.d"
         :stroke="line.color"
-      >
-        <template v-for="(segment, index) in line.segments" :key="`${line.id}-${index}`">
-          <line
-            v-if="segment.type === 'line'"
-            :x1="segment.x1"
-            :y1="segment.y1"
-            :x2="segment.x2"
-            :y2="segment.y2"
-          />
-          <path v-else :d="segment.d" />
-        </template>
-      </g>
+      />
+    </g>
+    <g fill="#ffffff" stroke="#475569" stroke-width="1.15">
+      <circle
+        v-for="station in HERO_TRANSFER_STATIONS"
+        :key="`${station.x}-${station.y}`"
+        :cx="station.x"
+        :cy="station.y"
+        r="3.1"
+      />
     </g>
   </svg>
 </template>
 
 <script setup>
-import { HERO_NETWORK_LINES } from '@/data/hero-network';
+import {
+  HERO_NETWORK_LINES,
+  HERO_NETWORK_VIEW_BOX,
+  HERO_TRANSFER_STATIONS,
+} from '@/data/hero-network';
 </script>
