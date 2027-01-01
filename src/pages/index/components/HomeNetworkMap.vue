@@ -6,7 +6,7 @@
     aria-hidden="true"
     focusable="false"
   >
-    <g fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="none" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">
       <path
         v-for="line in HERO_NETWORK_LINES"
         :key="line.id"
@@ -21,7 +21,7 @@
         :key="`${station.x}-${station.y}`"
         :cx="station.x"
         :cy="station.y"
-        r="3.1"
+        r="2.9"
       />
     </g>
   </svg>
