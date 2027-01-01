@@ -130,6 +130,7 @@ const codeNodes = computed(() =>
     const transferColors = Array.isArray(item.transferColors) ? item.transferColors : [];
     return {
       title: item.title,
+      subtitle: item.subtitle || '',
       linePrefix: prefix,
       seqText,
       code: `${prefix}-${seqText}`,
@@ -350,5 +351,6 @@ const badgeLine = (line) => ({
   font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
   font-size: 12px;
   line-height: 16px;
+  overflow-wrap: break-word;
 }
 </style>

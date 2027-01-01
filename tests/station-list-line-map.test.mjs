@@ -85,6 +85,11 @@ describe('StationLineMap', () => {
     );
     expect(html.indexOf('站一')).toBeLessThan(html.indexOf('换乘站'));
     expect(html.indexOf('换乘站')).toBeLessThan(html.indexOf('站二十二'));
+    // 英文副标题必须随 codeNodes 正常渲染，位于中文站名之后
+    expect(html).toContain('>Station One</span>');
+    expect(html).toContain('>Transfer</span>');
+    expect(html).toContain('>Station 22</span>');
+    expect(html.indexOf('站一')).toBeLessThan(html.indexOf('>Station One</span>'));
   });
 
   it('keeps color stems as fallback when only transferColors are provided', async () => {
