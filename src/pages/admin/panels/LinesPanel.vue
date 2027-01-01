@@ -138,146 +138,133 @@
       {{ panelError }}
     </div>
 
-    <div v-if="modalOpen" class="adm-modal-mask" @click.self="closeModal">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">{{ editingId ? '编辑线路' : '新增线路' }}</h2>
-          <button type="button" class="adm-icon-btn" aria-label="关闭" @click="closeModal">
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
-          <div class="adm-form-grid">
-            <label class="adm-field">
-              <span class="adm-field__label">线路类型</span>
-              <select v-model="form.category" class="adm-select" @change="onCategoryChange">
-                <option value="metro">地铁</option>
-                <option value="intercity">城际</option>
-              </select>
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">上线状态</span>
-              <select v-model="form.status" class="adm-select" @change="onStatusChange">
-                <option value="live">已上线（前台可点击）</option>
-                <option value="upcoming">整理中（前台灰色置灰）</option>
-              </select>
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">中文名称 *</span>
-              <input
-                v-model="form.nameZh"
-                class="adm-input"
-                placeholder="例如：4号线 或 广清城际"
-              />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">英文名称</span>
-              <input v-model="form.nameEn" class="adm-input" placeholder="例如：Line 4" />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">编号 num</span>
-              <input v-model="form.num" class="adm-input" placeholder="例如：4、APM" />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">徽标 emblem（字母/汉字角标）</span>
-              <input
-                v-model="form.emblem"
-                class="adm-input"
-                placeholder="地铁留空用编号；城际如「广清」"
-              />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">单位 unit</span>
-              <input v-model="form.unit" class="adm-input" placeholder="号线 / 城际 / 线" />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">英文简称 tileEn（选填）</span>
-              <input v-model="form.tileEn" class="adm-input" placeholder="特殊徽标下方小字" />
-            </label>
-            <div class="adm-field">
-              <span class="adm-field__label">主题色 color</span>
-              <div class="adm-color-row">
-                <input
-                  class="adm-color-picker"
-                  type="color"
-                  :value="isHex(form.color) ? form.color : '#00629B'"
-                  @input="form.color = $event.target.value"
-                />
-                <input v-model="form.color" class="adm-input" placeholder="#00629B" />
-              </div>
-            </div>
-            <div class="adm-field">
-              <span class="adm-field__label">文字颜色 textColor</span>
-              <div class="adm-color-row">
-                <input
-                  class="adm-color-picker"
-                  type="color"
-                  :value="isHex(form.textColor) ? form.textColor : '#FFFFFF'"
-                  @input="form.textColor = $event.target.value"
-                />
-                <input v-model="form.textColor" class="adm-input" placeholder="#FFFFFF" />
-              </div>
-            </div>
-            <div class="adm-field span-2">
-              <span class="adm-field__label">前台页面路径 path</span>
-              <div class="adm-color-row">
-                <input
-                  v-model="form.path"
-                  class="adm-input"
-                  placeholder="例如 /metro/4 或 /intercity/guangqing"
-                />
-                <button
-                  type="button"
-                  class="adm-btn"
-                  style="white-space: nowrap"
-                  @click="fillSuggestedPath"
-                >
-                  自动填充
-                </button>
-              </div>
-              <span class="adm-field__hint">
-                格式为 /metro/xxx 或 /intercity/xxx；留空且状态为已上线时会按编号自动生成。
-              </span>
-            </div>
-            <label class="adm-field">
-              <span class="adm-field__label">排序值 sortOrder（越小越靠前）</span>
-              <input v-model.number="form.sortOrder" type="number" class="adm-input" />
-            </label>
-            <div class="adm-field span-2">
-              <span class="adm-field__label">卡片实时预览（与首页样式一致）</span>
-              <div class="preview-stage" @click.prevent>
-                <HomeLineCard :line="previewLine" />
-              </div>
-              <span class="adm-field__hint">
-                直接渲染前台首页卡片组件；「整理中」状态按前台规则显示为灰色不可点击样式，城际卡片宽度更宽。
-              </span>
-            </div>
-            <label class="adm-check-row span-2">
-              <input v-model="form.enabled" type="checkbox" />
-              <span>在前台公开显示该线路（取消勾选则隐藏，不删除数据）</span>
-            </label>
+    <AdminModal
+      v-if="modalOpen"
+      :title="editingId ? '编辑线路' : '新增线路'"
+      :close-disabled="saving"
+      @close="closeModal"
+    >
+      <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
+      <div class="adm-form-grid">
+        <label class="adm-field">
+          <span class="adm-field__label">线路类型</span>
+          <select v-model="form.category" class="adm-select" @change="onCategoryChange">
+            <option value="metro">地铁</option>
+            <option value="intercity">城际</option>
+          </select>
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">上线状态</span>
+          <select v-model="form.status" class="adm-select" @change="onStatusChange">
+            <option value="live">已上线（前台可点击）</option>
+            <option value="upcoming">整理中（前台灰色置灰）</option>
+          </select>
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">中文名称 *</span>
+          <input v-model="form.nameZh" class="adm-input" placeholder="例如：4号线 或 广清城际" />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">英文名称</span>
+          <input v-model="form.nameEn" class="adm-input" placeholder="例如：Line 4" />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">编号 num</span>
+          <input v-model="form.num" class="adm-input" placeholder="例如：4、APM" />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">徽标 emblem（字母/汉字角标）</span>
+          <input
+            v-model="form.emblem"
+            class="adm-input"
+            placeholder="地铁留空用编号；城际如「广清」"
+          />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">单位 unit</span>
+          <input v-model="form.unit" class="adm-input" placeholder="号线 / 城际 / 线" />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">英文简称 tileEn（选填）</span>
+          <input v-model="form.tileEn" class="adm-input" placeholder="特殊徽标下方小字" />
+        </label>
+        <div class="adm-field">
+          <span class="adm-field__label">主题色 color</span>
+          <div class="adm-color-row">
+            <input
+              class="adm-color-picker"
+              type="color"
+              :value="isHex(form.color) ? form.color : '#00629B'"
+              @input="form.color = $event.target.value"
+            />
+            <input v-model="form.color" class="adm-input" placeholder="#00629B" />
           </div>
         </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" :disabled="saving" @click="closeModal">取消</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="saving"
-            @click="saveLine"
-          >
-            {{ saving ? '保存中…' : '保存线路' }}
-          </button>
+        <div class="adm-field">
+          <span class="adm-field__label">文字颜色 textColor</span>
+          <div class="adm-color-row">
+            <input
+              class="adm-color-picker"
+              type="color"
+              :value="isHex(form.textColor) ? form.textColor : '#FFFFFF'"
+              @input="form.textColor = $event.target.value"
+            />
+            <input v-model="form.textColor" class="adm-input" placeholder="#FFFFFF" />
+          </div>
         </div>
+        <div class="adm-field span-2">
+          <span class="adm-field__label">前台页面路径 path</span>
+          <div class="adm-color-row">
+            <input
+              v-model="form.path"
+              class="adm-input"
+              placeholder="例如 /metro/4 或 /intercity/guangqing"
+            />
+            <button
+              type="button"
+              class="adm-btn"
+              style="white-space: nowrap"
+              @click="fillSuggestedPath"
+            >
+              自动填充
+            </button>
+          </div>
+          <span class="adm-field__hint">
+            格式为 /metro/xxx 或 /intercity/xxx；留空且状态为已上线时会按编号自动生成。
+          </span>
+        </div>
+        <label class="adm-field">
+          <span class="adm-field__label">排序值 sortOrder（越小越靠前）</span>
+          <input v-model.number="form.sortOrder" type="number" class="adm-input" />
+        </label>
+        <div class="adm-field span-2">
+          <span class="adm-field__label">卡片实时预览（与首页样式一致）</span>
+          <div class="preview-stage" @click.prevent>
+            <HomeLineCard :line="previewLine" />
+          </div>
+          <span class="adm-field__hint">
+            直接渲染前台首页卡片组件；「整理中」状态按前台规则显示为灰色不可点击样式，城际卡片宽度更宽。
+          </span>
+        </div>
+        <label class="adm-check-row span-2">
+          <input v-model="form.enabled" type="checkbox" />
+          <span>在前台公开显示该线路（取消勾选则隐藏，不删除数据）</span>
+        </label>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="adm-btn" :disabled="saving" @click="closeModal">取消</button>
+        <button type="button" class="adm-btn adm-btn--primary" :disabled="saving" @click="saveLine">
+          {{ saving ? '保存中…' : '保存线路' }}
+        </button>
+      </template>
+    </AdminModal>
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import AdminModal from '../AdminModal.vue';
 import HomeLineCard from '@/pages/index/components/HomeLineCard.vue';
 import { adminApi } from '@/api/admin-api';
 

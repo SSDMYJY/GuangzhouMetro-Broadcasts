@@ -137,82 +137,78 @@
       {{ panelError }}
     </div>
 
-    <div v-if="modalOpen" class="adm-modal-mask" @click.self="closeModal">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">{{ editingId ? '编辑方向' : '新增方向' }}</h2>
-          <button type="button" class="adm-icon-btn" aria-label="关闭" @click="closeModal">
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
-          <div class="adm-form-grid">
-            <label class="adm-field span-2">
-              <span class="adm-field__label">中文标题 *</span>
-              <input v-model="form.titleCn" class="adm-input" placeholder="例如：机场北——海傍" />
-            </label>
-            <label class="adm-field span-2">
-              <span class="adm-field__label">英文标题</span>
-              <input
-                v-model="form.titleEn"
-                class="adm-input"
-                placeholder="例如：Airport N. towards Haibang"
-              />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">分组标题 section（选填）</span>
-              <input
-                v-model="form.section"
-                class="adm-input"
-                list="section-suggestions"
-                placeholder="如：站站停、快车、B4列车报站"
-              />
-              <datalist id="section-suggestions">
-                <option v-for="item in sectionSuggestions" :key="item" :value="item" />
-              </datalist>
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">音频样式</span>
-              <select v-model="form.styleType" class="adm-select">
-                <option value="metro">地铁单音频（「播放」按钮）</option>
-                <option value="intercity">城际双音频（「报站 / 到站」按钮）</option>
-              </select>
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">排序值 sortOrder</span>
-              <input v-model.number="form.sortOrder" type="number" class="adm-input" />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">自定义页面别名 customPath（选填）</span>
-              <input v-model="form.customPath" class="adm-input" placeholder="/metro/custom-path" />
-              <span class="adm-field__hint">填写后访问此地址会自动跳转到该方向的车站页</span>
-            </label>
-            <label class="adm-check-row span-2">
-              <input v-model="form.enabled" type="checkbox" />
-              <span>在前台显示此方向卡片</span>
-            </label>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" :disabled="saving" @click="closeModal">取消</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="saving"
-            @click="saveDirection"
-          >
-            {{ saving ? '保存中…' : '保存方向' }}
-          </button>
-        </div>
+    <AdminModal
+      v-if="modalOpen"
+      :title="editingId ? '编辑方向' : '新增方向'"
+      :close-disabled="saving"
+      @close="closeModal"
+    >
+      <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
+      <div class="adm-form-grid">
+        <label class="adm-field span-2">
+          <span class="adm-field__label">中文标题 *</span>
+          <input v-model="form.titleCn" class="adm-input" placeholder="例如：机场北——海傍" />
+        </label>
+        <label class="adm-field span-2">
+          <span class="adm-field__label">英文标题</span>
+          <input
+            v-model="form.titleEn"
+            class="adm-input"
+            placeholder="例如：Airport N. towards Haibang"
+          />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">分组标题 section（选填）</span>
+          <input
+            v-model="form.section"
+            class="adm-input"
+            list="section-suggestions"
+            placeholder="如：站站停、快车、B4列车报站"
+          />
+          <datalist id="section-suggestions">
+            <option v-for="item in sectionSuggestions" :key="item" :value="item" />
+          </datalist>
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">音频样式</span>
+          <select v-model="form.styleType" class="adm-select">
+            <option value="metro">地铁单音频（「播放」按钮）</option>
+            <option value="intercity">城际双音频（「报站 / 到站」按钮）</option>
+          </select>
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">排序值 sortOrder</span>
+          <input v-model.number="form.sortOrder" type="number" class="adm-input" />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">自定义页面别名 customPath（选填）</span>
+          <input v-model="form.customPath" class="adm-input" placeholder="/metro/custom-path" />
+          <span class="adm-field__hint">填写后访问此地址会自动跳转到该方向的车站页</span>
+        </label>
+        <label class="adm-check-row span-2">
+          <input v-model="form.enabled" type="checkbox" />
+          <span>在前台显示此方向卡片</span>
+        </label>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="adm-btn" :disabled="saving" @click="closeModal">取消</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="saving"
+          @click="saveDirection"
+        >
+          {{ saving ? '保存中…' : '保存方向' }}
+        </button>
+      </template>
+    </AdminModal>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import AdminModal from '../AdminModal.vue';
 import { adminApi } from '@/api/admin-api';
 
 const props = defineProps({

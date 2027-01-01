@@ -270,26 +270,64 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.adm-modal-mask {
+/* ---------- 后台弹窗：原生 Popover + CSS Anchor Positioning ---------- */
+/* 覆盖视口的锚点元素：弹窗通过 anchor()/anchor-size() 相对它居中并约束尺寸 */
+.adm-modal-anchor {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgb(15 23 42 / 52%);
+  opacity: 0;
+  pointer-events: none;
+  anchor-name: --adm-modal-viewport;
 }
-.adm-modal {
-  width: 100%;
+.adm-modal[popover] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100% - 40px);
   max-width: 660px;
   max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
+  padding: 0;
+  border: 0;
   border-radius: 16px;
+  background: #fff;
+  color: var(--adm-text);
   box-shadow: 0 20px 50px rgb(15 23 42 / 25%);
   overflow: hidden;
+}
+.adm-modal[popover]:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.adm-modal[popover]::backdrop {
+  background: rgb(15 23 42 / 52%);
+}
+.adm-modal--wide[popover] {
+  max-width: 980px;
+}
+@supports (anchor-name: --a) and (position-anchor: --a) {
+  .adm-modal[popover] {
+    position-anchor: --adm-modal-viewport;
+    position-area: center;
+    position-try-fallbacks: flip-block, flip-inline;
+    inset: auto;
+    margin: 0;
+    width: min(660px, calc(anchor-size(width) - 40px));
+    max-width: none;
+    max-height: calc(anchor-size(height) * 0.9);
+  }
+  .adm-modal--wide[popover] {
+    width: min(980px, calc(anchor-size(width) - 40px));
+  }
+}
+@supports not selector(:popover-open) {
+  .adm-modal-anchor {
+    display: none;
+  }
+  .adm-modal[popover] {
+    display: flex;
+    flex-direction: column;
+    z-index: 1000;
+  }
 }
 .adm-modal__header {
   display: flex;
@@ -500,10 +538,7 @@
 
 /* ---------- 手机：弹窗接近全屏 ---------- */
 @media (max-width: 760px) {
-  .adm-modal-mask {
-    padding: 0;
-  }
-  .adm-modal {
+  .adm-modal[popover] {
     width: 100%;
     max-width: none;
     height: 100dvh;

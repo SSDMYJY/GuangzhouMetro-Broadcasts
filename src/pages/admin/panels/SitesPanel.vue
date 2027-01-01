@@ -141,322 +141,286 @@
     </div>
 
     <!-- 新增 / 编辑站点弹窗 -->
-    <div v-if="formModalOpen" class="adm-modal-mask" @click.self="formModalOpen = false">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">{{ editingId ? '编辑站点' : '新增站点' }}</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            @click="formModalOpen = false"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
-          <div class="adm-form-grid">
-            <label class="adm-field">
-              <span class="adm-field__label">中文标准站名 *</span>
-              <input
-                v-model="form.nameZh"
-                class="adm-input"
-                maxlength="120"
-                placeholder="如：嘉禾望岗"
-              />
-            </label>
-            <label class="adm-field">
-              <span class="adm-field__label">英文站名（选填）</span>
-              <input
-                v-model="form.nameEn"
-                class="adm-input"
-                maxlength="200"
-                placeholder="如：Jiahewanggang"
-              />
-            </label>
-          </div>
-          <p class="adm-field__hint" style="margin-top: 14px">
-            同名判定会忽略首尾与内部空白；保存后会同步更新所有线路和方向中关联该站点的中英文站名，并立即对前台生效。
-          </p>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="formModalOpen = false">取消</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="saving || !form.nameZh.trim()"
-            @click="saveSiteForm"
-          >
-            {{ saving ? '保存中…' : '保存' }}
-          </button>
-        </div>
+    <AdminModal
+      v-if="formModalOpen"
+      :title="editingId ? '编辑站点' : '新增站点'"
+      @close="formModalOpen = false"
+    >
+      <div v-if="formError" class="adm-alert adm-alert--error">{{ formError }}</div>
+      <div class="adm-form-grid">
+        <label class="adm-field">
+          <span class="adm-field__label">中文标准站名 *</span>
+          <input
+            v-model="form.nameZh"
+            class="adm-input"
+            maxlength="120"
+            placeholder="如：嘉禾望岗"
+          />
+        </label>
+        <label class="adm-field">
+          <span class="adm-field__label">英文站名（选填）</span>
+          <input
+            v-model="form.nameEn"
+            class="adm-input"
+            maxlength="200"
+            placeholder="如：Jiahewanggang"
+          />
+        </label>
       </div>
-    </div>
+      <p class="adm-field__hint" style="margin-top: 14px">
+        同名判定会忽略首尾与内部空白；保存后会同步更新所有线路和方向中关联该站点的中英文站名，并立即对前台生效。
+      </p>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="formModalOpen = false">取消</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="saving || !form.nameZh.trim()"
+          @click="saveSiteForm"
+        >
+          {{ saving ? '保存中…' : '保存' }}
+        </button>
+      </template>
+    </AdminModal>
 
     <!-- 关联音频弹窗 -->
-    <div v-if="relationSiteId" class="adm-modal-mask" @click.self="closeRelations">
-      <div class="adm-modal sites-modal--wide" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">
-            关联报站音频{{ activeRelationSite ? `：${activeRelationSite.nameZh}` : '' }}
-          </h2>
-          <button type="button" class="adm-icon-btn" aria-label="关闭" @click="closeRelations">
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <p class="adm-muted" style="margin-top: 0">
-            修改下方下拉框会立即把该条报站改绑到其他站点或解除关联（不影响音频内容）。如需把其他条目绑到本站，可在「车站与音频」的「关联站点」列选择本站。
-          </p>
-          <div v-if="relationsError" class="adm-alert adm-alert--error">{{ relationsError }}</div>
-          <div class="adm-table-wrap">
-            <table class="adm-table">
-              <thead>
-                <tr>
-                  <th>线路</th>
-                  <th>方向</th>
-                  <th>报站显示名</th>
-                  <th style="min-width: 180px">绑定到站点</th>
-                  <th style="width: 100px">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="loadingRelations">
-                  <td colspan="5" style="text-align: center; color: #64748b; padding: 24px">
-                    正在加载关联记录…
-                  </td>
-                </tr>
-                <tr v-else-if="!relationItems.length">
-                  <td colspan="5" style="text-align: center; color: #64748b; padding: 24px">
-                    当前站点下已没有关联的报站条目。
-                  </td>
-                </tr>
-                <template v-else>
-                  <tr v-for="row in relationItems" :key="row.id">
-                    <td data-label="线路">{{ row.lineName }}</td>
-                    <td data-label="方向">
-                      {{ row.directionTitle }}
-                      <span v-if="row.directionSection" class="adm-muted">
-                        （{{ row.directionSection }}）
-                      </span>
-                    </td>
-                    <td data-label="报站显示名">
-                      <div>{{ row.title }}</div>
-                      <div v-if="row.subtitle" class="adm-muted">{{ row.subtitle }}</div>
-                    </td>
-                    <td data-label="绑定到站点">
-                      <select
-                        class="adm-select"
-                        :value="row.siteId || '__none__'"
-                        :disabled="busyItemId === row.id"
-                        aria-label="改绑关联站点"
-                        @change="changeItemSite(row, $event.target.value)"
-                      >
-                        <option value="__none__">不关联（解绑）</option>
-                        <option v-for="opt in sites" :key="opt.id" :value="opt.id">
-                          {{ opt.nameZh }}{{ opt.id === relationSiteId ? '（当前）' : '' }}
-                        </option>
-                      </select>
-                    </td>
-                    <td data-label="操作">
-                      <button
-                        type="button"
-                        class="adm-btn adm-btn--sm"
-                        @click="goDirection(row.directionId)"
-                      >
-                        音频页
-                      </button>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="closeRelations">关闭</button>
-        </div>
+    <AdminModal
+      v-if="relationSiteId"
+      wide
+      :title="`关联报站音频${activeRelationSite ? `：${activeRelationSite.nameZh}` : ''}`"
+      @close="closeRelations"
+    >
+      <p class="adm-muted" style="margin-top: 0">
+        修改下方下拉框会立即把该条报站改绑到其他站点或解除关联（不影响音频内容）。如需把其他条目绑到本站，可在「车站与音频」的「关联站点」列选择本站。
+      </p>
+      <div v-if="relationsError" class="adm-alert adm-alert--error">{{ relationsError }}</div>
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>线路</th>
+              <th>方向</th>
+              <th>报站显示名</th>
+              <th style="min-width: 180px">绑定到站点</th>
+              <th style="width: 100px">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="loadingRelations">
+              <td colspan="5" style="text-align: center; color: #64748b; padding: 24px">
+                正在加载关联记录…
+              </td>
+            </tr>
+            <tr v-else-if="!relationItems.length">
+              <td colspan="5" style="text-align: center; color: #64748b; padding: 24px">
+                当前站点下已没有关联的报站条目。
+              </td>
+            </tr>
+            <template v-else>
+              <tr v-for="row in relationItems" :key="row.id">
+                <td data-label="线路">{{ row.lineName }}</td>
+                <td data-label="方向">
+                  {{ row.directionTitle }}
+                  <span v-if="row.directionSection" class="adm-muted">
+                    （{{ row.directionSection }}）
+                  </span>
+                </td>
+                <td data-label="报站显示名">
+                  <div>{{ row.title }}</div>
+                  <div v-if="row.subtitle" class="adm-muted">{{ row.subtitle }}</div>
+                </td>
+                <td data-label="绑定到站点">
+                  <select
+                    class="adm-select"
+                    :value="row.siteId || '__none__'"
+                    :disabled="busyItemId === row.id"
+                    aria-label="改绑关联站点"
+                    @change="changeItemSite(row, $event.target.value)"
+                  >
+                    <option value="__none__">不关联（解绑）</option>
+                    <option v-for="opt in sites" :key="opt.id" :value="opt.id">
+                      {{ opt.nameZh }}{{ opt.id === relationSiteId ? '（当前）' : '' }}
+                    </option>
+                  </select>
+                </td>
+                <td data-label="操作">
+                  <button
+                    type="button"
+                    class="adm-btn adm-btn--sm"
+                    @click="goDirection(row.directionId)"
+                  >
+                    音频页
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="closeRelations">关闭</button>
+      </template>
+    </AdminModal>
 
     <!-- 线路编号管理弹窗 -->
-    <div v-if="numberModalOpen" class="adm-modal-mask" @click.self="closeNumberManager">
-      <div class="adm-modal sites-modal--wide" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">线路编号管理（全线路方向共用）</h2>
+    <AdminModal
+      v-if="numberModalOpen"
+      wide
+      title="线路编号管理（全线路方向共用）"
+      close-label="关闭编号管理"
+      @close="closeNumberManager"
+    >
+      <div v-if="numberError" class="adm-alert adm-alert--error">{{ numberError }}</div>
+      <p class="adm-muted number-modal-hint">
+        选择一条线路后，统一维护其全局站点的编号；同一条线路的正向、反向等所有方向自动共用这套编号。编号区间
+        1–999 且同线路不可重复；「一键反向编号」只把数字倒转（如 1..16 变为
+        16..1），不会移动车站排列顺序。修改后点击底部「保存编号更改」生效。
+      </p>
+      <div class="number-modal-toolbar">
+        <select
+          class="adm-select"
+          :value="numberLineId"
+          aria-label="选择要管理编号的线路"
+          :disabled="loadingNumbers || savingNumbers"
+          @change="changeNumberLine"
+        >
+          <option v-for="line in catalog.lines" :key="line.id" :value="line.id">
+            {{ line.nameZh }}
+          </option>
+        </select>
+        <div class="adm-actions">
           <button
             type="button"
-            class="adm-icon-btn"
-            aria-label="关闭编号管理"
-            @click="closeNumberManager"
+            class="adm-btn adm-btn--sm"
+            :disabled="loadingNumbers || savingNumbers || numberItems.length < 2"
+            @click="resetLineNumbersSequential"
           >
-            <AdminIcon name="close" />
+            按当前顺序重排为 1..N
           </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="numberError" class="adm-alert adm-alert--error">{{ numberError }}</div>
-          <p class="adm-muted number-modal-hint">
-            选择一条线路后，统一维护其全局站点的编号；同一条线路的正向、反向等所有方向自动共用这套编号。编号区间
-            1–999 且同线路不可重复；「一键反向编号」只把数字倒转（如 1..16 变为
-            16..1），不会移动车站排列顺序。修改后点击底部「保存编号更改」生效。
-          </p>
-          <div class="number-modal-toolbar">
-            <select
-              class="adm-select"
-              :value="numberLineId"
-              aria-label="选择要管理编号的线路"
-              :disabled="loadingNumbers || savingNumbers"
-              @change="changeNumberLine"
-            >
-              <option v-for="line in catalog.lines" :key="line.id" :value="line.id">
-                {{ line.nameZh }}
-              </option>
-            </select>
-            <div class="adm-actions">
-              <button
-                type="button"
-                class="adm-btn adm-btn--sm"
-                :disabled="loadingNumbers || savingNumbers || numberItems.length < 2"
-                @click="resetLineNumbersSequential"
-              >
-                按当前顺序重排为 1..N
-              </button>
-              <button
-                type="button"
-                class="adm-btn adm-btn--sm"
-                :disabled="loadingNumbers || savingNumbers || numberItems.length < 2"
-                @click="reverseLineNumbers"
-              >
-                一键反向编号
-              </button>
-            </div>
-          </div>
-
-          <div class="adm-table-wrap number-table-wrap">
-            <table class="adm-table">
-              <thead>
-                <tr>
-                  <th style="min-width: 130px">站点（基准顺序）</th>
-                  <th style="min-width: 150px">车站编号</th>
-                  <th style="min-width: 120px">完整编号预览</th>
-                  <th style="width: 110px">报站条目</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="loadingNumbers">
-                  <td colspan="4" style="text-align: center; color: #64748b; padding: 28px">
-                    正在加载线路站点编号…
-                  </td>
-                </tr>
-                <tr v-else-if="!numberItems.length">
-                  <td colspan="4" style="text-align: center; color: #64748b; padding: 28px">
-                    当前线路还没有关联的全局站点。请先在「车站与音频」为该线路添加车站报站。
-                  </td>
-                </tr>
-                <template v-else>
-                  <tr v-for="item in numberItems" :key="item.siteId">
-                    <td data-label="站点（基准顺序）">
-                      <strong>{{ item.nameZh }}</strong>
-                      <div v-if="item.nameEn" class="adm-muted">{{ item.nameEn }}</div>
-                    </td>
-                    <td data-label="车站编号">
-                      <div class="line-no-editor">
-                        <span
-                          class="line-no-prefix"
-                          :style="{ borderColor: numberLineColor, color: numberLineColor }"
-                        >
-                          {{ numberLinePrefix }}
-                        </span>
-                        <input
-                          v-model="item.stationNo"
-                          class="adm-input line-no-input"
-                          type="text"
-                          inputmode="numeric"
-                          maxlength="3"
-                          placeholder="01"
-                          :aria-label="`${item.nameZh} 的线路编号`"
-                          @input="numberDirty = true"
-                        />
-                      </div>
-                    </td>
-                    <td data-label="完整编号预览">
-                      <span class="adm-badge adm-badge--blue">{{ previewNumberCode(item) }}</span>
-                    </td>
-                    <td data-label="报站条目" class="adm-muted">{{ item.itemCount }} 条</td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <span v-if="numberDirty" class="adm-badge adm-badge--amber number-dirty-badge">
-            编号有未保存修改
-          </span>
-          <button type="button" class="adm-btn" @click="closeNumberManager">取消</button>
           <button
             type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="savingNumbers || loadingNumbers || !numberDirty || !numberItems.length"
-            @click="saveLineNumbers"
+            class="adm-btn adm-btn--sm"
+            :disabled="loadingNumbers || savingNumbers || numberItems.length < 2"
+            @click="reverseLineNumbers"
           >
-            {{ savingNumbers ? '保存中…' : '保存编号更改' }}
+            一键反向编号
           </button>
         </div>
       </div>
-    </div>
+
+      <div class="adm-table-wrap number-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th style="min-width: 130px">站点（基准顺序）</th>
+              <th style="min-width: 150px">车站编号</th>
+              <th style="min-width: 120px">完整编号预览</th>
+              <th style="width: 110px">报站条目</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="loadingNumbers">
+              <td colspan="4" style="text-align: center; color: #64748b; padding: 28px">
+                正在加载线路站点编号…
+              </td>
+            </tr>
+            <tr v-else-if="!numberItems.length">
+              <td colspan="4" style="text-align: center; color: #64748b; padding: 28px">
+                当前线路还没有关联的全局站点。请先在「车站与音频」为该线路添加车站报站。
+              </td>
+            </tr>
+            <template v-else>
+              <tr v-for="item in numberItems" :key="item.siteId">
+                <td data-label="站点（基准顺序）">
+                  <strong>{{ item.nameZh }}</strong>
+                  <div v-if="item.nameEn" class="adm-muted">{{ item.nameEn }}</div>
+                </td>
+                <td data-label="车站编号">
+                  <div class="line-no-editor">
+                    <span
+                      class="line-no-prefix"
+                      :style="{ borderColor: numberLineColor, color: numberLineColor }"
+                    >
+                      {{ numberLinePrefix }}
+                    </span>
+                    <input
+                      v-model="item.stationNo"
+                      class="adm-input line-no-input"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="3"
+                      placeholder="01"
+                      :aria-label="`${item.nameZh} 的线路编号`"
+                      @input="numberDirty = true"
+                    />
+                  </div>
+                </td>
+                <td data-label="完整编号预览">
+                  <span class="adm-badge adm-badge--blue">{{ previewNumberCode(item) }}</span>
+                </td>
+                <td data-label="报站条目" class="adm-muted">{{ item.itemCount }} 条</td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <template #footer>
+        <span v-if="numberDirty" class="adm-badge adm-badge--amber number-dirty-badge">
+          编号有未保存修改
+        </span>
+        <button type="button" class="adm-btn" @click="closeNumberManager">取消</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="savingNumbers || loadingNumbers || !numberDirty || !numberItems.length"
+          @click="saveLineNumbers"
+        >
+          {{ savingNumbers ? '保存中…' : '保存编号更改' }}
+        </button>
+      </template>
+    </AdminModal>
 
     <!-- 合并站点弹窗 -->
-    <div v-if="mergeSource" class="adm-modal-mask" @click.self="mergeSource = null">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">合并站点</h2>
-          <button type="button" class="adm-icon-btn" aria-label="关闭" @click="mergeSource = null">
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="mergeError" class="adm-alert adm-alert--error">{{ mergeError }}</div>
-          <div class="adm-alert adm-alert--warn">
-            将把「{{ mergeSource.nameZh }}」关联的
-            {{ mergeSource.itemCount || 0 }} 条报站全部转移到目标站点，然后删除源站点「{{
-              mergeSource.nameZh
-            }}」。音频与方向数据不会删除。
-          </div>
-          <label class="adm-field">
-            <span class="adm-field__label">目标保留站点 *</span>
-            <select v-model="mergeTargetId" class="adm-select">
-              <option value="" disabled>请选择目标站点</option>
-              <option
-                v-for="opt in sites.filter((item) => item.id !== mergeSource.id)"
-                :key="opt.id"
-                :value="opt.id"
-              >
-                {{ opt.nameZh }}{{ opt.nameEn ? `（${opt.nameEn}）` : '' }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="mergeSource = null">取消</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="merging || !mergeTargetId"
-            @click="confirmMerge"
-          >
-            {{ merging ? '合并中…' : '确认合并' }}
-          </button>
-        </div>
+    <AdminModal v-if="mergeSource" title="合并站点" @close="mergeSource = null">
+      <div v-if="mergeError" class="adm-alert adm-alert--error">{{ mergeError }}</div>
+      <div class="adm-alert adm-alert--warn">
+        将把「{{ mergeSource.nameZh }}」关联的
+        {{ mergeSource.itemCount || 0 }} 条报站全部转移到目标站点，然后删除源站点「{{
+          mergeSource.nameZh
+        }}」。音频与方向数据不会删除。
       </div>
-    </div>
+      <label class="adm-field">
+        <span class="adm-field__label">目标保留站点 *</span>
+        <select v-model="mergeTargetId" class="adm-select">
+          <option value="" disabled>请选择目标站点</option>
+          <option
+            v-for="opt in sites.filter((item) => item.id !== mergeSource.id)"
+            :key="opt.id"
+            :value="opt.id"
+          >
+            {{ opt.nameZh }}{{ opt.nameEn ? `（${opt.nameEn}）` : '' }}
+          </option>
+        </select>
+      </label>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="mergeSource = null">取消</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="merging || !mergeTargetId"
+          @click="confirmMerge"
+        >
+          {{ merging ? '合并中…' : '确认合并' }}
+        </button>
+      </template>
+    </AdminModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import AdminModal from '../AdminModal.vue';
 import { adminApi } from '@/api/admin-api';
 
 const props = defineProps({
@@ -836,10 +800,6 @@ const saveLineNumbers = async () => {
 </script>
 
 <style lang="scss" scoped>
-.sites-modal--wide {
-  max-width: 980px;
-}
-
 .sites-table-wrap {
   max-height: 68vh;
   overflow: auto;
@@ -928,10 +888,6 @@ const saveLineNumbers = async () => {
 }
 
 @media (max-width: 900px) {
-  .sites-modal--wide {
-    max-width: none;
-  }
-
   /* 手机上卡片式展示，取消表格内部滚动与吸顶表头 */
   .sites-table-wrap {
     max-height: none;

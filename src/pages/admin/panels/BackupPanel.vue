@@ -69,111 +69,88 @@
     </section>
 
     <!-- 初始覆盖确认弹窗 -->
-    <div v-if="confirmModalOpen" class="adm-modal-mask" @click.self="closeConfirmModal">
-      <div class="adm-modal" role="dialog" aria-modal="true" aria-label="确认覆盖并恢复备份">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">确认覆盖并恢复备份</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            :disabled="restoring"
-            @click="closeConfirmModal"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <p>
-            即将用当前备份覆盖数据库中的全部数据（<strong>{{ preview?.lines || 0 }}</strong>
-            条线路、 <strong>{{ preview?.directions || 0 }}</strong> 个方向、
-            <strong>{{ preview?.stations || 0 }}</strong> 条车站记录）。确定继续吗？
-          </p>
-          <p class="adm-muted">
-            若备份中存在重复的站点编号，系统会列出冲突明细并再次询问是否覆盖，不会只报错退出。
-          </p>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" :disabled="restoring" @click="closeConfirmModal">
-            取消
-          </button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--danger"
-            :disabled="restoring"
-            @click="performRestore(false)"
-          >
-            {{ restoring ? '正在恢复…' : '确认覆盖并恢复' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <AdminModal
+      v-if="confirmModalOpen"
+      title="确认覆盖并恢复备份"
+      :close-disabled="restoring"
+      @close="closeConfirmModal"
+    >
+      <p>
+        即将用当前备份覆盖数据库中的全部数据（<strong>{{ preview?.lines || 0 }}</strong> 条线路、
+        <strong>{{ preview?.directions || 0 }}</strong> 个方向、
+        <strong>{{ preview?.stations || 0 }}</strong> 条车站记录）。确定继续吗？
+      </p>
+      <p class="adm-muted">
+        若备份中存在重复的站点编号，系统会列出冲突明细并再次询问是否覆盖，不会只报错退出。
+      </p>
+      <template #footer>
+        <button type="button" class="adm-btn" :disabled="restoring" @click="closeConfirmModal">
+          取消
+        </button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--danger"
+          :disabled="restoring"
+          @click="performRestore(false)"
+        >
+          {{ restoring ? '正在恢复…' : '确认覆盖并恢复' }}
+        </button>
+      </template>
+    </AdminModal>
 
     <!-- 编号冲突处理弹窗 -->
-    <div v-if="conflictModalOpen" class="adm-modal-mask" @click.self="closeConflictModal">
-      <div class="adm-modal" role="dialog" aria-modal="true" aria-label="备份存在站点编号冲突">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">备份存在站点编号冲突</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            :disabled="restoring"
-            @click="closeConflictModal"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div class="adm-alert adm-alert--warn">
-            <AdminIcon name="warning" />
-            <span>{{ conflictInfo.message }}</span>
-          </div>
-          <p class="adm-muted">
-            共检测到 <strong>{{ conflictInfo.count }}</strong> 处冲突<template
-              v-if="conflictInfo.items.length < conflictInfo.count"
-              >（以下显示前 {{ conflictInfo.items.length }} 项）</template
-            >，现有数据尚未被修改：
-          </p>
-          <ul class="backup-conflict-list">
-            <li v-for="(item, index) in conflictInfo.items" :key="`${item.type}-${index}`">
-              {{ item.message }}
-            </li>
+    <AdminModal
+      v-if="conflictModalOpen"
+      title="备份存在站点编号冲突"
+      :close-disabled="restoring"
+      @close="closeConflictModal"
+    >
+      <div class="adm-alert adm-alert--warn">
+        <AdminIcon name="warning" />
+        <span>{{ conflictInfo.message }}</span>
+      </div>
+      <p class="adm-muted">
+        共检测到 <strong>{{ conflictInfo.count }}</strong> 处冲突<template
+          v-if="conflictInfo.items.length < conflictInfo.count"
+          >（以下显示前 {{ conflictInfo.items.length }} 项）</template
+        >，现有数据尚未被修改：
+      </p>
+      <ul class="backup-conflict-list">
+        <li v-for="(item, index) in conflictInfo.items" :key="`${item.type}-${index}`">
+          {{ item.message }}
+        </li>
+      </ul>
+      <div class="adm-alert adm-alert--info" style="margin-top: 12px">
+        <div>
+          选择「覆盖并恢复」后的处理方式：
+          <ul class="backup-tip-list">
+            <li>同一线路内重复的站点编号：自动顺延分配为不重复的新编号，站名与关联保持不变；</li>
+            <li>同一站点的多条编号映射：以最后一条记录为准；</li>
+            <li>现有数据：仍会被备份内容整体替换覆盖。</li>
           </ul>
-          <div class="adm-alert adm-alert--info" style="margin-top: 12px">
-            <div>
-              选择「覆盖并恢复」后的处理方式：
-              <ul class="backup-tip-list">
-                <li>
-                  同一线路内重复的站点编号：自动顺延分配为不重复的新编号，站名与关联保持不变；
-                </li>
-                <li>同一站点的多条编号映射：以最后一条记录为准；</li>
-                <li>现有数据：仍会被备份内容整体替换覆盖。</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" :disabled="restoring" @click="closeConflictModal">
-            暂不覆盖
-          </button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--danger"
-            :disabled="restoring"
-            @click="performRestore(true)"
-          >
-            {{ restoring ? '正在覆盖恢复…' : '覆盖并恢复' }}
-          </button>
         </div>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="adm-btn" :disabled="restoring" @click="closeConflictModal">
+          暂不覆盖
+        </button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--danger"
+          :disabled="restoring"
+          @click="performRestore(true)"
+        >
+          {{ restoring ? '正在覆盖恢复…' : '覆盖并恢复' }}
+        </button>
+      </template>
+    </AdminModal>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import AdminModal from '../AdminModal.vue';
 import { adminApi } from '@/api/admin-api';
 
 const emit = defineEmits(['notify', 'refresh']);

@@ -303,211 +303,163 @@
     </template>
 
     <!-- 复制方向弹窗 -->
-    <div v-if="copyModalOpen" class="adm-modal-mask" @click.self="copyModalOpen = false">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">从其他方向复制车站</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            @click="copyModalOpen = false"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
-          <label class="adm-field" style="margin-bottom: 14px">
-            <span class="adm-field__label">来源方向</span>
-            <select v-model="copySourceId" class="adm-select">
-              <option value="" disabled>请选择来源方向</option>
-              <optgroup v-for="line in catalog.lines" :key="line.id" :label="line.nameZh">
-                <option
-                  v-for="dir in directionsOfLine(line.id)"
-                  :key="dir.id"
-                  :value="dir.id"
-                  :disabled="dir.id === selectedDirectionId"
-                >
-                  {{ dir.titleCn }}{{ dir.section ? `（${dir.section}）` : '' }} ·
-                  {{ dir.stationCount || 0 }} 站
-                </option>
-              </optgroup>
-            </select>
-          </label>
-          <div class="adm-field">
-            <span class="adm-field__label">导入方式</span>
-            <label class="adm-check-row">
-              <input v-model="importMode" type="radio" value="append" />
-              <span>追加到当前列表末尾（保留已有记录）</span>
-            </label>
-            <label class="adm-check-row" style="margin-top: 6px">
-              <input v-model="importMode" type="radio" value="replace" />
-              <span>替换当前列表（清空表格现有内容后填入）</span>
-            </label>
-            <span class="adm-field__hint"
-              >复制后会先放入下方编辑表格，确认无误再点击「保存本方向更改」。</span
+    <AdminModal v-if="copyModalOpen" title="从其他方向复制车站" @close="copyModalOpen = false">
+      <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
+      <label class="adm-field" style="margin-bottom: 14px">
+        <span class="adm-field__label">来源方向</span>
+        <select v-model="copySourceId" class="adm-select">
+          <option value="" disabled>请选择来源方向</option>
+          <optgroup v-for="line in catalog.lines" :key="line.id" :label="line.nameZh">
+            <option
+              v-for="dir in directionsOfLine(line.id)"
+              :key="dir.id"
+              :value="dir.id"
+              :disabled="dir.id === selectedDirectionId"
             >
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="copyModalOpen = false">取消</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="modalBusy"
-            @click="confirmCopy"
-          >
-            {{ modalBusy ? '复制中…' : '复制到编辑列表' }}
-          </button>
-        </div>
+              {{ dir.titleCn }}{{ dir.section ? `（${dir.section}）` : '' }} ·
+              {{ dir.stationCount || 0 }} 站
+            </option>
+          </optgroup>
+        </select>
+      </label>
+      <div class="adm-field">
+        <span class="adm-field__label">导入方式</span>
+        <label class="adm-check-row">
+          <input v-model="importMode" type="radio" value="append" />
+          <span>追加到当前列表末尾（保留已有记录）</span>
+        </label>
+        <label class="adm-check-row" style="margin-top: 6px">
+          <input v-model="importMode" type="radio" value="replace" />
+          <span>替换当前列表（清空表格现有内容后填入）</span>
+        </label>
+        <span class="adm-field__hint"
+          >复制后会先放入下方编辑表格，确认无误再点击「保存本方向更改」。</span
+        >
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="copyModalOpen = false">取消</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="modalBusy"
+          @click="confirmCopy"
+        >
+          {{ modalBusy ? '复制中…' : '复制到编辑列表' }}
+        </button>
+      </template>
+    </AdminModal>
 
     <!-- JSON URL 导入弹窗 -->
-    <div v-if="urlModalOpen" class="adm-modal-mask" @click.self="urlModalOpen = false">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">从 JSON URL 导入</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            @click="urlModalOpen = false"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
-          <p class="adm-muted" style="margin-top: 0">
-            支持包含 <code>stationRes</code> 数组的报站 JSON 地址（如旧站导出的方向
-            JSON），由服务端代为抓取以避开跨域限制。
-          </p>
-          <div class="adm-color-row">
-            <input
-              v-model="importUrl"
-              class="adm-input"
-              placeholder="https://example.com/3-apn2pys.json"
-            />
-            <button
-              type="button"
-              class="adm-btn adm-btn--primary"
-              style="white-space: nowrap"
-              :disabled="modalBusy || !importUrl.trim()"
-              @click="fetchImportUrl"
-            >
-              {{ modalBusy ? '抓取中…' : '抓取预览' }}
-            </button>
-          </div>
-
-          <div v-if="urlPreviewItems" style="margin-top: 18px">
-            <div class="adm-alert adm-alert--success">
-              成功解析 {{ urlPreviewItems.length }} 条车站记录：
-              <span
-                >{{
-                  urlPreviewItems
-                    .slice(0, 8)
-                    .map((item) => item.title)
-                    .join('、')
-                }}{{ urlPreviewItems.length > 8 ? '…' : '' }}</span
-              >
-            </div>
-            <label class="adm-check-row">
-              <input v-model="importMode" type="radio" value="append" />
-              <span>追加到当前编辑列表</span>
-            </label>
-            <label class="adm-check-row" style="margin-top: 6px">
-              <input v-model="importMode" type="radio" value="replace" />
-              <span>替换当前编辑列表</span>
-            </label>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="urlModalOpen = false">关闭</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="!urlPreviewItems || !urlPreviewItems.length"
-            @click="applyUrlImport"
-          >
-            加入编辑列表
-          </button>
-        </div>
+    <AdminModal v-if="urlModalOpen" title="从 JSON URL 导入" @close="urlModalOpen = false">
+      <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
+      <p class="adm-muted" style="margin-top: 0">
+        支持包含 <code>stationRes</code> 数组的报站 JSON 地址（如旧站导出的方向
+        JSON），由服务端代为抓取以避开跨域限制。
+      </p>
+      <div class="adm-color-row">
+        <input
+          v-model="importUrl"
+          class="adm-input"
+          placeholder="https://example.com/3-apn2pys.json"
+        />
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          style="white-space: nowrap"
+          :disabled="modalBusy || !importUrl.trim()"
+          @click="fetchImportUrl"
+        >
+          {{ modalBusy ? '抓取中…' : '抓取预览' }}
+        </button>
       </div>
-    </div>
+
+      <div v-if="urlPreviewItems" style="margin-top: 18px">
+        <div class="adm-alert adm-alert--success">
+          成功解析 {{ urlPreviewItems.length }} 条车站记录：
+          <span
+            >{{
+              urlPreviewItems
+                .slice(0, 8)
+                .map((item) => item.title)
+                .join('、')
+            }}{{ urlPreviewItems.length > 8 ? '…' : '' }}</span
+          >
+        </div>
+        <label class="adm-check-row">
+          <input v-model="importMode" type="radio" value="append" />
+          <span>追加到当前编辑列表</span>
+        </label>
+        <label class="adm-check-row" style="margin-top: 6px">
+          <input v-model="importMode" type="radio" value="replace" />
+          <span>替换当前编辑列表</span>
+        </label>
+      </div>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="urlModalOpen = false">关闭</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="!urlPreviewItems || !urlPreviewItems.length"
+          @click="applyUrlImport"
+        >
+          加入编辑列表
+        </button>
+      </template>
+    </AdminModal>
 
     <!-- 批量粘贴 / 文件导入弹窗 -->
-    <div v-if="pasteModalOpen" class="adm-modal-mask" @click.self="pasteModalOpen = false">
-      <div class="adm-modal" role="dialog" aria-modal="true">
-        <div class="adm-modal__header">
-          <h2 class="adm-modal__title">批量粘贴 / 导入 JSON 文件</h2>
-          <button
-            type="button"
-            class="adm-icon-btn"
-            aria-label="关闭"
-            @click="pasteModalOpen = false"
-          >
-            <AdminIcon name="close" />
-          </button>
-        </div>
-        <div class="adm-modal__body">
-          <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
-          <p class="adm-muted" style="margin-top: 0">
-            支持三种格式：
-            <br />1. 标准 JSON：<code>{ "stationRes": [...] }</code> 或直接数组 <br />2.
-            逐行文本：每行 <code>中文站名, 英文站名, 音频URL</code>（或 <code>站名 | URL</code>）
-          </p>
-          <input
-            type="file"
-            accept=".json,application/json"
-            class="adm-input"
-            style="margin-bottom: 12px"
-            @change="handleFileChange"
-          />
-          <textarea
-            v-model="pasteText"
-            class="adm-textarea"
-            placeholder="粘贴 JSON 或逐行站名数据…"
-          />
-          <div
-            v-if="pastePreviewItems"
-            class="adm-alert adm-alert--success"
-            style="margin-top: 12px"
-          >
-            解析到 {{ pastePreviewItems.length }} 条记录，确认模式后点击下方按钮加入编辑列表。
-          </div>
-          <div style="margin-top: 12px; display: flex; gap: 18px">
-            <label class="adm-check-row">
-              <input v-model="importMode" type="radio" value="append" />
-              <span>追加</span>
-            </label>
-            <label class="adm-check-row">
-              <input v-model="importMode" type="radio" value="replace" />
-              <span>替换当前列表</span>
-            </label>
-          </div>
-        </div>
-        <div class="adm-modal__footer">
-          <button type="button" class="adm-btn" @click="pasteModalOpen = false">取消</button>
-          <button type="button" class="adm-btn" @click="parsePasteText">解析预览</button>
-          <button
-            type="button"
-            class="adm-btn adm-btn--primary"
-            :disabled="!pastePreviewItems || !pastePreviewItems.length"
-            @click="applyPasteImport"
-          >
-            加入编辑列表
-          </button>
-        </div>
+    <AdminModal
+      v-if="pasteModalOpen"
+      title="批量粘贴 / 导入 JSON 文件"
+      @close="pasteModalOpen = false"
+    >
+      <div v-if="modalError" class="adm-alert adm-alert--error">{{ modalError }}</div>
+      <p class="adm-muted" style="margin-top: 0">
+        支持三种格式：
+        <br />1. 标准 JSON：<code>{ "stationRes": [...] }</code> 或直接数组 <br />2. 逐行文本：每行
+        <code>中文站名, 英文站名, 音频URL</code>（或 <code>站名 | URL</code>）
+      </p>
+      <input
+        type="file"
+        accept=".json,application/json"
+        class="adm-input"
+        style="margin-bottom: 12px"
+        @change="handleFileChange"
+      />
+      <textarea v-model="pasteText" class="adm-textarea" placeholder="粘贴 JSON 或逐行站名数据…" />
+      <div v-if="pastePreviewItems" class="adm-alert adm-alert--success" style="margin-top: 12px">
+        解析到 {{ pastePreviewItems.length }} 条记录，确认模式后点击下方按钮加入编辑列表。
       </div>
-    </div>
+      <div style="margin-top: 12px; display: flex; gap: 18px">
+        <label class="adm-check-row">
+          <input v-model="importMode" type="radio" value="append" />
+          <span>追加</span>
+        </label>
+        <label class="adm-check-row">
+          <input v-model="importMode" type="radio" value="replace" />
+          <span>替换当前列表</span>
+        </label>
+      </div>
+      <template #footer>
+        <button type="button" class="adm-btn" @click="pasteModalOpen = false">取消</button>
+        <button type="button" class="adm-btn" @click="parsePasteText">解析预览</button>
+        <button
+          type="button"
+          class="adm-btn adm-btn--primary"
+          :disabled="!pastePreviewItems || !pastePreviewItems.length"
+          @click="applyPasteImport"
+        >
+          加入编辑列表
+        </button>
+      </template>
+    </AdminModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import AdminModal from '../AdminModal.vue';
 import { adminApi } from '@/api/admin-api';
 import { useAudioPlayer } from '@/composables/useAudioPlayer';
 
