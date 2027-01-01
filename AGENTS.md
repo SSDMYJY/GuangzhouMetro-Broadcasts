@@ -114,6 +114,7 @@
 
 - 数据库结构变更只通过**新增** `worker/migrations/000N_描述.sql` 文件（序号递增），不要修改已执行过的迁移文件。表外键注意 `ON DELETE CASCADE`（删除线路/方向时级联清理子项）。
 - 后台批量修改车站使用批量保存接口（服务端事务式 diff 增删改并重排 `sort_order`），避免前端循环逐条请求。
+- 备份恢复（`POST /api/admin/import`）遇到同线路重复站点编号等编号冲突时，必须在 `DELETE` 前预检并返回 409（`code: 'BACKUP_NUMBER_CONFLICT'`，附 `conflicts` 明细），不修改现有数据；仅当前端弹窗确认后传 `overwriteConflicts: true` 才顺延重排冲突编号并覆盖恢复。结构性错误（无效 ID、范围越界、关联不存在等）仍返回 400，不支持覆盖跳过。
 - 不要用 D1 `db.exec` 直接执行多行带 `--` 注释的 SQL 脚本（D1 exec 按行解析会报 `incomplete input`）；代码或测试中执行多语句 SQL 时，去掉注释按 `;` 拆分后用 `db.batch(statements.map(s => db.prepare(s)))`。
 - `robots.txt` / `sitemap.xml` / `llms.txt` **由 Worker 动态生成**：不要在 `vite.config.ts` 恢复静态 SEO 文件生成或 `_redirects`，Vite 只保留 OG 标签注入与 `_headers`；本地开发通过 Vite `server.proxy` 把 `/api` 和这三个文件代理到 Worker。
 

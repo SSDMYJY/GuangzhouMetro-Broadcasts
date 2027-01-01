@@ -38,6 +38,7 @@ import type { DirectionRow, Env, LineRow, SiteRow, StationRow } from './types';
 import {
   ValidationError,
   isValidId,
+  normalizeSiteNameKey,
   parseDestinations,
   validateDirectionInput,
   validateLineInput,
@@ -183,7 +184,7 @@ const assignBatchStationNumbers = async (
   lineId: string,
   items: Array<{ stationNo?: number | null }>,
   siteIds: Array<string | null>,
-  options: { strictNewSiteNumbers?: boolean } = {},
+  options: { strictNewSiteNumbers?: boolean; reassignBatchConflicts?: boolean } = {},
 ): Promise<number[]> => {
   const siteLineMap = await getSiteLineNumberMap(db, lineId);
   const usedLineSiteNos = new Set<number>(siteLineMap.values());
@@ -207,9 +208,12 @@ const assignBatchStationNumbers = async (
 
     let chosen = item.stationNo != null ? Number(item.stationNo) : 0;
     if (chosen && Number.isInteger(chosen) && batchNewNos.has(chosen)) {
-      throw new ValidationError(
-        `本次保存中不同站点指定了重复编号 ${chosen}，请调整编号或在「站点管理 → 编号管理」统一修改`,
-      );
+      if (!options.reassignBatchConflicts) {
+        throw new ValidationError(
+          `本次保存中不同站点指定了重复编号 ${chosen}，请调整编号或在「站点管理 → 编号管理」统一修改`,
+        );
+      }
+      chosen = 0;
     }
     if (chosen && usedLineSiteNos.has(chosen)) {
       if (options.strictNewSiteNumbers) {
@@ -272,6 +276,156 @@ const assignBatchStationNumbers = async (
   const finalNumbers = numbers as number[];
   assertStationNumbersNotDuplicated(finalNumbers, siteIds);
   return finalNumbers;
+};
+
+type BackupNumberConflict = {
+  type: 'duplicate-site-line-mapping' | 'duplicate-station-number' | 'duplicate-direction-number';
+  lineId: string;
+  lineName: string;
+  stationNo?: number;
+  message: string;
+};
+
+const nextFreeStationNo = (used: Set<number>) => {
+  let max = 0;
+  for (const no of used) if (no > max) max = no;
+  for (let candidate = max + 1; candidate <= 999; candidate += 1) {
+    if (!used.has(candidate)) return candidate;
+  }
+  for (let candidate = 1; candidate <= 999; candidate += 1) {
+    if (!used.has(candidate)) return candidate;
+  }
+  return 1;
+};
+
+// 纯内存预检备份中的编号冲突：在任何删除/写入数据库之前完成，避免恢复失败后留下半恢复数据
+const prepareBackupStationNumberConflicts = (
+  rawMappings: unknown[],
+  stations: Array<{
+    input: { title: string; stationNo?: number | null };
+    siteMode: string | null | undefined;
+  }>,
+  indicesByDirection: Map<string, number[]>,
+  lineIdByDirection: Map<string, string>,
+  lineNameById: Map<string, string>,
+  validSiteIds: Set<string>,
+  validLineIds: Set<string>,
+) => {
+  const conflicts: BackupNumberConflict[] = [];
+  const conflictKeys = new Set<string>();
+  const addConflict = (key: string, conflict: BackupNumberConflict) => {
+    if (conflictKeys.has(key)) return;
+    conflictKeys.add(key);
+    conflicts.push(conflict);
+  };
+
+  const pairMap = new Map<string, { siteId: string; lineId: string; stationNo: number }>();
+  for (const item of rawMappings) {
+    const raw = item as { siteId?: unknown; lineId?: unknown; stationNo?: unknown };
+    const siteId = typeof raw?.siteId === 'string' ? raw.siteId : '';
+    const lineId = typeof raw?.lineId === 'string' ? raw.lineId : '';
+    // 旧版备份没有 sites 列表或已移除站点引用时，跳过旧映射，后续由报站条目重新推导
+    if (!validSiteIds.has(siteId) || !validLineIds.has(lineId)) continue;
+    const stationNo = Number(raw?.stationNo);
+    if (!Number.isInteger(stationNo) || stationNo < 1 || stationNo > 999) {
+      throw new ValidationError('备份中的站点编号记录无效');
+    }
+    const pairKey = `${lineId}:${siteId}`;
+    const lineName = lineNameById.get(lineId) || lineId;
+    if (pairMap.has(pairKey)) {
+      addConflict(`pair:${pairKey}`, {
+        type: 'duplicate-site-line-mapping',
+        lineId,
+        lineName,
+        stationNo,
+        message: `${lineName} 中同一站点存在多条编号映射记录`,
+      });
+    }
+    // 重复 pair 采用最后一条记录覆盖
+    pairMap.set(pairKey, { siteId, lineId, stationNo });
+  }
+
+  const normalizedMappings: Array<{ siteId: string; lineId: string; stationNo: number }> = [];
+  const lineNosByLine = new Map<string, Set<number>>();
+  for (const entry of pairMap.values()) {
+    const lineNos = lineNosByLine.get(entry.lineId) || new Set<number>();
+    let stationNo = entry.stationNo;
+    if (lineNos.has(stationNo)) {
+      const lineName = lineNameById.get(entry.lineId) || entry.lineId;
+      addConflict(`line-no:${entry.lineId}:${stationNo}`, {
+        type: 'duplicate-station-number',
+        lineId: entry.lineId,
+        lineName,
+        stationNo,
+        message: `${lineName} 的站点编号 ${stationNo} 被多个不同站点使用`,
+      });
+      stationNo = nextFreeStationNo(lineNos);
+    }
+    lineNos.add(stationNo);
+    lineNosByLine.set(entry.lineId, lineNos);
+    normalizedMappings.push({ ...entry, stationNo });
+  }
+
+  // 模拟 assignBatchStationNumbers 在各方向的顺序分配，提前发现未列入 siteLineNumbers 的批次冲突
+  const previewSiteIds = stations.map(({ input, siteMode }) =>
+    siteMode === undefined ? `\u0000${normalizeSiteNameKey(input.title)}` : siteMode,
+  );
+  const simMapByLine = new Map<string, Map<string, number>>();
+  for (const row of normalizedMappings) {
+    const map = simMapByLine.get(row.lineId) || new Map<string, number>();
+    map.set(row.siteId, row.stationNo);
+    simMapByLine.set(row.lineId, map);
+  }
+
+  for (const [directionId, indices] of indicesByDirection.entries()) {
+    const lineId = lineIdByDirection.get(directionId)!;
+    const lineName = lineNameById.get(lineId) || lineId;
+    const simMap = simMapByLine.get(lineId) || new Map<string, number>();
+    simMapByLine.set(lineId, simMap);
+    const usedLineSiteNos = new Set<number>(simMap.values());
+    const batchNewNos = new Set<number>();
+    const newSiteNumbers = new Map<string, number>();
+    const numbers: Array<number | null> = Array.from({ length: indices.length }, () => null);
+
+    indices.forEach((stationIndex, position) => {
+      const siteId = previewSiteIds[stationIndex];
+      if (!siteId) return;
+      const sharedNo = simMap.get(siteId);
+      if (sharedNo != null) {
+        numbers[position] = sharedNo;
+        return;
+      }
+      const pendingNo = newSiteNumbers.get(siteId);
+      if (pendingNo != null) {
+        numbers[position] = pendingNo;
+        return;
+      }
+      const rawNo = stations[stationIndex].input.stationNo;
+      let chosen = rawNo != null ? Number(rawNo) : 0;
+      if (chosen && Number.isInteger(chosen) && batchNewNos.has(chosen)) {
+        addConflict(`batch:${directionId}:${chosen}`, {
+          type: 'duplicate-direction-number',
+          lineId,
+          lineName,
+          stationNo: chosen,
+          message: `${lineName} 同一方向中不同站点指定了重复编号 ${chosen}`,
+        });
+        chosen = 0;
+      }
+      if (chosen && usedLineSiteNos.has(chosen)) chosen = 0;
+      if (!chosen || !Number.isInteger(chosen) || chosen < 1 || chosen > 999) {
+        chosen = nextFreeStationNo(usedLineSiteNos);
+      }
+      newSiteNumbers.set(siteId, chosen);
+      usedLineSiteNos.add(chosen);
+      batchNewNos.add(chosen);
+      numbers[position] = chosen;
+    });
+
+    for (const [siteId, no] of newSiteNumbers.entries()) simMap.set(siteId, no);
+  }
+
+  return { normalizedMappings, conflicts };
 };
 
 const getLineSiteNumbersOverview = async (db: D1Database, lineRow: LineRow) => {
@@ -1578,7 +1732,9 @@ export const createApiApp = () => {
       sites?: unknown;
       stations?: unknown;
       siteLineNumbers?: unknown;
+      overwriteConflicts?: unknown;
     };
+    const overwriteConflicts = record?.overwriteConflicts === true;
     if (
       !Array.isArray(record?.lines) ||
       !Array.isArray(record?.directions) ||
@@ -1654,31 +1810,39 @@ export const createApiApp = () => {
       return { id: row.id, directionId, input, siteMode };
     });
 
-    const sitePairKeys = new Set<string>();
-    const siteNoByLine = new Map<string, Set<number>>();
-    const validSiteLineNumbers = (
-      Array.isArray(record.siteLineNumbers) ? record.siteLineNumbers : []
-    ).flatMap((item) => {
-      const raw = item as { siteId?: unknown; lineId?: unknown; stationNo?: unknown };
-      const siteId = typeof raw?.siteId === 'string' ? raw.siteId : '';
-      const lineId = typeof raw?.lineId === 'string' ? raw.lineId : '';
-      // 旧版备份没有 sites 列表或已移除站点引用时，跳过旧映射，后续由报站条目重新推导
-      if (!siteIds.has(siteId) || !lineIds.has(lineId)) return [];
-      const stationNo = Number(raw?.stationNo);
-      if (!Number.isInteger(stationNo) || stationNo < 1 || stationNo > 999) {
-        throw new ValidationError('备份中的站点编号记录无效');
-      }
-      const pairKey = `${lineId}:${siteId}`;
-      if (sitePairKeys.has(pairKey)) throw new ValidationError('备份中存在重复的站点线路编号');
-      sitePairKeys.add(pairKey);
-      const lineNos = siteNoByLine.get(lineId) || new Set<number>();
-      if (lineNos.has(stationNo)) {
-        throw new ValidationError('备份中同一线路存在重复的站点编号');
-      }
-      lineNos.add(stationNo);
-      siteNoByLine.set(lineId, lineNos);
-      return [{ siteId, lineId, stationNo }];
+    const lineIdByDirection = new Map(
+      validDirections.map(({ id, input }) => [id, input.lineId] as const),
+    );
+    const indicesByDirection = new Map<string, number[]>();
+    validStations.forEach(({ directionId }, index) => {
+      const list = indicesByDirection.get(directionId) || [];
+      list.push(index);
+      indicesByDirection.set(directionId, list);
     });
+    const lineNameById = new Map(validLines.map(({ id, input }) => [id, input.nameZh]));
+
+    const { normalizedMappings, conflicts } = prepareBackupStationNumberConflicts(
+      Array.isArray(record.siteLineNumbers) ? record.siteLineNumbers : [],
+      validStations,
+      indicesByDirection,
+      lineIdByDirection,
+      lineNameById,
+      siteIds,
+      lineIds,
+    );
+
+    // 编号类冲突先返回 409 让前端弹窗询问用户；在用户确认前绝不执行 DELETE
+    if (conflicts.length && !overwriteConflicts) {
+      return c.json(
+        {
+          error: `备份中存在 ${conflicts.length} 处站点编号冲突，确认是否自动调整冲突编号并覆盖恢复？`,
+          code: 'BACKUP_NUMBER_CONFLICT',
+          conflictCount: conflicts.length,
+          conflicts: conflicts.slice(0, 50),
+        },
+        409,
+      );
+    }
 
     await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM site_line_numbers'),
@@ -1746,7 +1910,7 @@ export const createApiApp = () => {
     );
     await runInChunks(c.env.DB, lineStatements, 50);
     await runInChunks(c.env.DB, directionStatements, 50);
-    const siteNumberStatements = validSiteLineNumbers.map((row) =>
+    const siteNumberStatements = normalizedMappings.map((row) =>
       c.env.DB.prepare(
         `INSERT INTO site_line_numbers (site_id, line_id, station_no, updated_at)
            VALUES (?, ?, ?, ?)
@@ -1755,15 +1919,6 @@ export const createApiApp = () => {
     );
     if (siteNumberStatements.length) await runInChunks(c.env.DB, siteNumberStatements, 50);
 
-    const lineIdByDirection = new Map(
-      validDirections.map(({ id, input }) => [id, input.lineId] as const),
-    );
-    const indicesByDirection = new Map<string, number[]>();
-    validStations.forEach(({ directionId }, index) => {
-      const list = indicesByDirection.get(directionId) || [];
-      list.push(index);
-      indicesByDirection.set(directionId, list);
-    });
     const stationNos = Array.from({ length: validStations.length }, () => 0);
     for (const [directionId, indices] of indicesByDirection.entries()) {
       const assigned = await assignBatchStationNumbers(
@@ -1771,6 +1926,7 @@ export const createApiApp = () => {
         lineIdByDirection.get(directionId)!,
         indices.map((index) => validStations[index].input),
         indices.map((index) => resolvedSiteIds[index] ?? null),
+        { reassignBatchConflicts: overwriteConflicts },
       );
       indices.forEach((globalIndex, position) => {
         stationNos[globalIndex] = assigned[position];

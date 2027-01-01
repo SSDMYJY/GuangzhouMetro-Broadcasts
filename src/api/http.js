@@ -1,10 +1,11 @@
 import { apiUrl } from '@/utils/env-config';
 
 export class ApiError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, data = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -45,7 +46,7 @@ export const apiRequest = async (path, { method = 'GET', body, token, timeoutMs 
   }
 
   if (!response.ok) {
-    throw new ApiError(data?.error || `请求失败（HTTP ${response.status}）`, response.status);
+    throw new ApiError(data?.error || `请求失败（HTTP ${response.status}）`, response.status, data);
   }
   return data;
 };
