@@ -22,12 +22,12 @@
   },
   "dependencies": {
     "@vue/server-renderer": "3.5.48",
-    "hono": "^5.0.6",
+    "hono": "^5.0.7",
     "vue": "^3.5.48",
     "vue-router": "^4.6.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261223.1",
+    "@cloudflare/workers-types": "^5.20261229.1",
     "@vitejs/plugin-vue": "6.1.2",
     "miniflare": "^5.20261217.1",
     "sass": "^1.109.0",
