@@ -393,24 +393,31 @@ const fetchProtectedStationsPayload = async (
 
   const isIntercity = direction.style_type === 'intercity';
   const transferColorsByItem = new Map<string, string[]>();
+  const transferLinesByItem = new Map<string, ReturnType<typeof mapLine>[]>();
   if (result.results?.length) {
     const transferResult = await env.DB.prepare(
-      `SELECT DISTINCT si.id AS item_id, l.color AS color, l.sort_order AS line_order, l.name_zh AS line_name
+      `SELECT DISTINCT si.id AS item_id, l.*
        FROM station_items si
        JOIN station_items other ON other.site_id = si.site_id AND other.id <> si.id
        JOIN directions d ON d.id = other.direction_id AND d.enabled = 1
        JOIN lines l ON l.id = d.line_id AND l.enabled = 1 AND l.id <> ?
        WHERE si.direction_id = ?
-       ORDER BY l.sort_order ASC, l.name_zh ASC`,
+       ORDER BY l.sort_order DESC, l.name_zh DESC`,
     )
       .bind(direction.line_id, direction.id)
-      .all<{ item_id: string; color: string }>();
+      .all<LineRow & { item_id: string }>();
     for (const row of transferResult.results || []) {
-      if (!row.color) continue;
-      const colors = transferColorsByItem.get(row.item_id) || [];
-      if (!colors.includes(row.color)) {
-        colors.push(row.color);
-        transferColorsByItem.set(row.item_id, colors);
+      if (row.color) {
+        const colors = transferColorsByItem.get(row.item_id) || [];
+        if (!colors.includes(row.color)) {
+          colors.push(row.color);
+          transferColorsByItem.set(row.item_id, colors);
+        }
+      }
+      const lines = transferLinesByItem.get(row.item_id) || [];
+      if (!lines.some((line) => line.id === row.id)) {
+        lines.push(mapLine(row));
+        transferLinesByItem.set(row.item_id, lines);
       }
     }
   }
@@ -433,6 +440,7 @@ const fetchProtectedStationsPayload = async (
         stationNo:
           (row.site_id ? siteLineMap.get(row.site_id) : undefined) ?? row.station_no ?? null,
         transferColors: transferColorsByItem.get(row.id) || [],
+        transferLines: transferLinesByItem.get(row.id) || [],
         siteId: row.site_id ?? null,
         src: isIntercity ? { approach, arrived: arrived || approach } : approach,
       };

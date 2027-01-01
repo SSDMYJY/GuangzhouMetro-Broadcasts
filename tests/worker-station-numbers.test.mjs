@@ -258,6 +258,15 @@ describe('station order numbers and capsule line map', () => {
     ).json();
     expect(afterTransfer.stationRes[1].stationNo).toBe(8);
     expect(afterTransfer.stationRes[1].transferColors).toContain('#C8102E');
+    expect(afterTransfer.stationRes[1].transferLines).toHaveLength(1);
+    expect(afterTransfer.stationRes[1].transferLines[0]).toMatchObject({
+      id: 'line-2',
+      num: '2',
+      nameZh: '2号线',
+      nameEn: 'Line 2',
+      color: '#C8102E',
+    });
+    expect(afterTransfer.stationRes[0].transferLines).toEqual([]);
 
     const exported = await (await callWorker(testEnv, '/api/admin/export', { token })).json();
     const exportedNumbers = exported.stations
