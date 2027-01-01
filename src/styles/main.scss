@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Source Han Sans CN';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/SourceHanSansCN-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Han Sans CN';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/SourceHanSansCN-Bold.woff2') format('woff2');
+}
+
 * {
   box-sizing: border-box;
 }

@@ -262,10 +262,10 @@ const badgeLine = (line) => ({
 
 .line-map__rail::before {
   position: absolute;
-  top: 19px;
+  top: 15px;
   right: 60px;
   left: 60px;
-  height: 7px;
+  height: 6px;
   background-color: var(--line-map-color);
   border-radius: 999px;
   transform: translateY(-50%);
@@ -287,14 +287,15 @@ const badgeLine = (line) => ({
   display: inline-flex;
   align-items: stretch;
   box-sizing: border-box;
-  height: 38px;
+  height: 30px;
   overflow: hidden;
   color: #1f2937;
-  font-size: 18px;
+  font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
   background-color: #ffffff;
-  border: 3px solid var(--line-map-color);
+  border: 2px solid var(--line-map-color);
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
@@ -304,11 +305,11 @@ const badgeLine = (line) => ({
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 8px;
 }
 
 .line-map__seq {
-  padding: 0 11px;
+  padding: 0 8px;
   border-left: 2px solid var(--line-map-color);
 }
 
@@ -337,14 +338,16 @@ const badgeLine = (line) => ({
 
 .line-map__title {
   color: #1f2937;
-  font-size: 15px;
+  font-family: 'Source Han Sans CN', '思源黑体', '黑体', 'SimHei', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 20px;
+  line-height: 22px;
 }
 
 .line-map__subtitle {
   margin-top: 2px;
   color: #4b5563;
+  font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
   font-size: 12px;
   line-height: 16px;
 }
